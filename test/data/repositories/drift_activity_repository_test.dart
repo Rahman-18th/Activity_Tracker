@@ -1,0 +1,105 @@
+import 'package:activity_tracker/data/datasources/local/app_database.dart';
+import 'package:activity_tracker/data/repositories/drift_activity_repository.dart';
+import 'package:activity_tracker/domain/entities/activity.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late AppDatabase db;
+  late DriftActivityRepository repository;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    repository = DriftActivityRepository(db);
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  test('CRUD melalui DriftActivityRepository menjaga seluruh field domain',
+      () async {
+    final createdAt = DateTime(2026, 12, 25, 8, 15);
+    final activity = Activity(
+      id: 'repo-1',
+      name: 'Menulis Dokumen',
+      durationMinutes: 60,
+      isDone: false,
+      createdAt: createdAt,
+    );
+
+    expect(await repository.getActivities(), isEmpty);
+
+    await repository.addActivity(activity);
+    var list = await repository.getActivities();
+    expect(list, [activity]);
+
+    final updated = activity.copyWith(
+      name: 'Menulis Dokumen Final',
+      durationMinutes: 75,
+      isDone: true,
+    );
+    await repository.updateActivity(updated);
+    list = await repository.getActivities();
+    expect(list, [updated]);
+
+    await repository.deleteActivity('repo-1');
+    expect(await repository.getActivities(), isEmpty);
+  });
+
+  test('watchActivities memancarkan entitas domain secara reaktif', () async {
+    final activity = Activity(
+      id: 'watch-1',
+      name: 'Membaca',
+      durationMinutes: 25,
+      createdAt: DateTime(2026, 12, 25, 9, 0),
+    );
+    final events = <List<Activity>>[];
+    final sub = repository.watchActivities().listen(events.add);
+
+    await pumpEventQueue();
+    expect(events.last, isEmpty);
+
+    await repository.addActivity(activity);
+    await pumpEventQueue();
+    expect(events.last, [activity]);
+
+    final updated = activity.copyWith(isDone: true);
+    await repository.updateActivity(updated);
+    await pumpEventQueue();
+    expect(events.last, [updated]);
+
+    await repository.deleteActivity(activity.id);
+    await pumpEventQueue();
+    expect(events.last, isEmpty);
+
+    await sub.cancel();
+  });
+
+  test('menghapus id yang tidak ada tidak melempar error', () async {
+    await expectLater(repository.deleteActivity('tidak-ada'), completes);
+    expect(await repository.getActivities(), isEmpty);
+  });
+
+  test('menambahkan aktivitas dengan id sama menggantikan data sebelumnya',
+      () async {
+    final createdAt = DateTime(2026, 12, 25, 11, 0);
+    final original = Activity(
+      id: 'dup-1',
+      name: 'Draft',
+      durationMinutes: 15,
+      createdAt: createdAt,
+    );
+    final replacement = original.copyWith(
+      name: 'Final',
+      durationMinutes: 30,
+      isDone: true,
+    );
+
+    await repository.addActivity(original);
+    await repository.addActivity(replacement);
+
+    final list = await repository.getActivities();
+    expect(list, [replacement]);
+  });
+}
