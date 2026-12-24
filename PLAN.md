@@ -27,7 +27,7 @@
   - [x] **M1.1 — Model Immutable, Edit/Hapus, & Perbaikan Test**
   - [x] **M1.2 — Arsitektur Clean Architecture + Riverpod + GoRouter**
   - [x] **M1.3 — Penyimpanan Lokal Permanen (Drift / SQLite)**
-  - [ ] **M1.4 — Timer Aktivitas, Filter, & Pengaturan Dasar**
+  - [x] **M1.4 — Timer Aktivitas, Filter, & Pengaturan Dasar**
   - [ ] **M1.5 — Konfigurasi Rilis & Kualitas Produksi**
 - [ ] **Fase 2 — Cloud Sync, Notifikasi & Engagement**
   - [ ] **M2.1 — Autentikasi & Skema Supabase (PostgreSQL + RLS)**
@@ -85,12 +85,12 @@
 **Target:** Fitur inti produktivitas harian lengkap untuk MVP.  
 **File terkait:** `lib/domain/entities/**`, `lib/presentation/features/activity/**`, `lib/presentation/features/settings/**`
 
-- [ ] **1.4.1** Tambahkan field `status` (`planned`, `inProgress`, `paused`, `done`, `cancelled`), `actualDurationMinutes`, dan `startedAt` pada model & skema Drift (sertakan migrasi DB).
-- [ ] **1.4.2** Implementasikan halaman/modal **Timer Aktivitas** berbasis timestamp (`DateTime.now().difference(startedAt)`) agar tetap akurat jika aplikasi di-minimize.
-- [ ] **1.4.3** Tambahkan **Filter** status (Semua / Aktif / Selesai) dan pengelompokan tanggal harian di halaman utama.
-- [ ] **1.4.4** Buat halaman **Settings** (pilihan Tema Light/Dark/System tersimpan di Drift + Ekspor/Impor JSON).
-- [ ] **1.4.5** Tulis unit test logika timer (start, pause, resume, finish) dan widget test filter.
-- [ ] **Verifikasi M1.4:** Jalankan `flutter analyze` dan `flutter test`.
+- [x] **1.4.1** Tambahkan field `status` (`planned`, `inProgress`, `paused`, `done`, `cancelled`), `actualDurationMinutes`, dan `startedAt` pada model & skema Drift (sertakan migrasi DB).
+- [x] **1.4.2** Implementasikan halaman/modal **Timer Aktivitas** berbasis timestamp (`DateTime.now().difference(startedAt)`) agar tetap akurat jika aplikasi di-minimize.
+- [x] **1.4.3** Tambahkan **Filter** status (Semua / Aktif / Selesai) dan pengelompokan tanggal harian di halaman utama.
+- [x] **1.4.4** Buat halaman **Settings** (pilihan Tema Light/Dark/System tersimpan di Drift + Ekspor/Impor JSON).
+- [x] **1.4.5** Tulis unit test logika timer (start, pause, resume, finish) dan widget test filter.
+- [x] **Verifikasi M1.4:** Jalankan `flutter analyze` (`No issues found!`) dan `flutter test` (39/39 lulus).
 
 ### M1.5 — Konfigurasi Rilis & Kualitas Produksi
 **Target:** Aplikasi siap build rilis untuk distribusi internal/store.  

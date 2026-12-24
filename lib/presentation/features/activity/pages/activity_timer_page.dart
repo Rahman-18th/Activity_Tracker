@@ -1,0 +1,229 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../domain/entities/activity.dart';
+import '../../../../domain/services/activity_timer.dart';
+import '../providers/activity_notifier.dart';
+
+class ActivityTimerPage extends ConsumerStatefulWidget {
+  final String activityId;
+
+  const ActivityTimerPage({
+    super.key,
+    required this.activityId,
+  });
+
+  @override
+  ConsumerState<ActivityTimerPage> createState() => _ActivityTimerPageState();
+}
+
+class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
+    with WidgetsBindingObserver {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _syncTicker(bool shouldTick) {
+    if (shouldTick) {
+      _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) {
+          setState(() {});
+        }
+      });
+    } else {
+      _ticker?.cancel();
+      _ticker = null;
+    }
+  }
+
+  Activity? _findActivity(List<Activity> activities) {
+    for (final activity in activities) {
+      if (activity.id == widget.activityId) {
+        return activity;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activitiesAsync = ref.watch(activityNotifierProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Timer Aktivitas')),
+      body: activitiesAsync.when(
+        data: (activities) {
+          final activity = _findActivity(activities);
+          if (activity == null) {
+            _syncTicker(false);
+            return const Center(child: Text('Aktivitas tidak ditemukan'));
+          }
+
+          final isRunning = activity.status == ActivityStatus.inProgress;
+          _syncTicker(isRunning);
+
+          final now = DateTime.now();
+          final elapsed = ActivityTimerLogic.elapsed(activity, now: now);
+          final remaining = ActivityTimerLogic.remaining(activity, now: now);
+          final isOvertime = ActivityTimerLogic.isOvertime(activity, now: now);
+          final overtime = ActivityTimerLogic.overtime(activity, now: now);
+          final progress = ActivityTimerLogic.progress(activity, now: now);
+
+          final displayText = isOvertime
+              ? '+${ActivityTimerLogic.formatDuration(overtime)}'
+              : ActivityTimerLogic.formatDuration(remaining);
+
+          final colorScheme = Theme.of(context).colorScheme;
+          final ringColor =
+              isOvertime ? colorScheme.error : colorScheme.primary;
+          final notifier = ref.read(activityNotifierProvider.notifier);
+
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    activity.name,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Chip(
+                    key: const Key('timer_status_chip'),
+                    label: Text(activity.status.label),
+                  ),
+                  const SizedBox(height: 32),
+                  SizedBox(
+                    width: 220,
+                    height: 220,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CircularProgressIndicator(
+                          value: progress,
+                          strokeWidth: 10,
+                          color: ringColor,
+                          backgroundColor: colorScheme.surfaceContainerHighest,
+                        ),
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                isOvertime ? 'Melewati Target' : 'Sisa Waktu',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                displayText,
+                                key: const Key('timer_display'),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .displaySmall
+                                    ?.copyWith(
+                                      color: ringColor,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Wrap(
+                    spacing: 24,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      Text('Target: ${activity.durationMinutes} menit'),
+                      Text(
+                        'Berjalan: ${ActivityTimerLogic.formatDuration(elapsed)}',
+                      ),
+                      if (activity.actualDurationMinutes != null)
+                        Text(
+                          'Aktual: ${activity.actualDurationMinutes} menit',
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (activity.status == ActivityStatus.planned ||
+                          activity.status == ActivityStatus.cancelled)
+                        FilledButton.icon(
+                          key: const Key('timer_start_button'),
+                          onPressed: () => notifier.startActivity(activity),
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Mulai'),
+                        ),
+                      if (activity.status == ActivityStatus.inProgress)
+                        FilledButton.icon(
+                          key: const Key('timer_pause_button'),
+                          onPressed: () => notifier.pauseActivity(activity),
+                          icon: const Icon(Icons.pause),
+                          label: const Text('Jeda'),
+                        ),
+                      if (activity.status == ActivityStatus.paused)
+                        FilledButton.icon(
+                          key: const Key('timer_resume_button'),
+                          onPressed: () => notifier.resumeActivity(activity),
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Lanjutkan'),
+                        ),
+                      if (activity.status == ActivityStatus.inProgress ||
+                          activity.status == ActivityStatus.paused)
+                        FilledButton.tonalIcon(
+                          key: const Key('timer_finish_button'),
+                          onPressed: () => notifier.finishActivity(activity),
+                          icon: const Icon(Icons.check),
+                          label: const Text('Selesai'),
+                        ),
+                      if (activity.status != ActivityStatus.planned ||
+                          activity.elapsedSeconds > 0)
+                        OutlinedButton.icon(
+                          key: const Key('timer_reset_button'),
+                          onPressed: () => notifier.resetActivity(activity),
+                          icon: const Icon(Icons.replay),
+                          label: const Text('Reset'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, stack) => Center(child: Text('Terjadi kesalahan: $err')),
+      ),
+    );
+  }
+}

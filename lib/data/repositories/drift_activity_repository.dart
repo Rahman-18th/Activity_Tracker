@@ -8,13 +8,22 @@ class DriftActivityRepository implements ActivityRepository {
 
   DriftActivityRepository(this._db);
 
-  Activity _toDomain(ActivityEntry row) => Activity(
-        id: row.id,
-        name: row.name,
-        durationMinutes: row.durationMinutes,
-        isDone: row.isDone,
-        createdAt: row.createdAt,
-      );
+  Activity _toDomain(ActivityEntry row) {
+    final status = ActivityStatus.fromNameOrFallback(
+      row.status,
+      isDoneFallback: row.isDone,
+    );
+    return Activity(
+      id: row.id,
+      name: row.name,
+      durationMinutes: row.durationMinutes,
+      status: status,
+      actualDurationMinutes: row.actualDurationMinutes,
+      startedAt: row.startedAt,
+      elapsedSeconds: row.elapsedSeconds,
+      createdAt: row.createdAt,
+    );
+  }
 
   @override
   Future<List<Activity>> getActivities() async {
@@ -36,6 +45,10 @@ class DriftActivityRepository implements ActivityRepository {
         name: activity.name,
         durationMinutes: activity.durationMinutes,
         isDone: drift.Value(activity.isDone),
+        status: drift.Value(activity.status.name),
+        actualDurationMinutes: drift.Value(activity.actualDurationMinutes),
+        startedAt: drift.Value(activity.startedAt),
+        elapsedSeconds: drift.Value(activity.elapsedSeconds),
         createdAt: activity.createdAt,
       ),
     );
@@ -43,13 +56,19 @@ class DriftActivityRepository implements ActivityRepository {
 
   @override
   Future<void> updateActivity(Activity activity) async {
-    await _db.activityDao.updateActivity(ActivityEntry(
-      id: activity.id,
-      name: activity.name,
-      durationMinutes: activity.durationMinutes,
-      isDone: activity.isDone,
-      createdAt: activity.createdAt,
-    ));
+    await _db.activityDao.updateActivity(
+      ActivityEntry(
+        id: activity.id,
+        name: activity.name,
+        durationMinutes: activity.durationMinutes,
+        isDone: activity.isDone,
+        status: activity.status.name,
+        actualDurationMinutes: activity.actualDurationMinutes,
+        startedAt: activity.startedAt,
+        elapsedSeconds: activity.elapsedSeconds,
+        createdAt: activity.createdAt,
+      ),
+    );
   }
 
   @override

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:activity_tracker/data/datasources/local/app_database.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -19,14 +19,19 @@ void main() {
     });
 
     group('ActivityDao', () {
-      test('melakukan insert, read, update, dan delete aktivitas', () async {
+      test('melakukan insert, read, update, dan delete aktivitas lengkap',
+          () async {
         final createdAt = DateTime(2026, 12, 25, 8, 0);
+        final startedAt = DateTime(2026, 12, 25, 8, 5);
 
         await db.activityDao.insertActivity(
           ActivitiesCompanion.insert(
             id: 'act-1',
             name: 'Belajar Drift',
             durationMinutes: 45,
+            status: const Value('inProgress'),
+            startedAt: Value(startedAt),
+            elapsedSeconds: const Value(120),
             createdAt: createdAt,
           ),
         );
@@ -37,16 +42,31 @@ void main() {
         expect(rows.first.name, 'Belajar Drift');
         expect(rows.first.durationMinutes, 45);
         expect(rows.first.isDone, false);
+        expect(rows.first.status, 'inProgress');
+        expect(rows.first.startedAt, startedAt);
+        expect(rows.first.elapsedSeconds, 120);
+        expect(rows.first.actualDurationMinutes, isNull);
         expect(rows.first.createdAt, createdAt);
 
         final updated = await db.activityDao.updateActivity(
-          rows.first.copyWith(name: 'Belajar Drift Lanjut', isDone: true),
+          rows.first.copyWith(
+            name: 'Belajar Drift Lanjut',
+            isDone: true,
+            status: 'done',
+            actualDurationMinutes: const Value(42),
+            startedAt: const Value(null),
+            elapsedSeconds: 2520,
+          ),
         );
         expect(updated, true);
 
         rows = await db.activityDao.getAllActivities();
         expect(rows.first.name, 'Belajar Drift Lanjut');
         expect(rows.first.isDone, true);
+        expect(rows.first.status, 'done');
+        expect(rows.first.actualDurationMinutes, 42);
+        expect(rows.first.startedAt, isNull);
+        expect(rows.first.elapsedSeconds, 2520);
 
         final deletedCount = await db.activityDao.deleteActivity('act-1');
         expect(deletedCount, 1);
@@ -104,6 +124,8 @@ void main() {
             name: 'Uji Stream',
             durationMinutes: 30,
             isDone: true,
+            status: 'done',
+            elapsedSeconds: 0,
             createdAt: createdAt,
           ),
         );
@@ -159,26 +181,26 @@ void main() {
       });
     });
 
-    group('AppSettings', () {
-      test('menyimpan dan memperbarui nilai pengaturan', () async {
-        await db.into(db.appSettings).insert(
-              AppSettingsCompanion.insert(key: 'theme_mode', value: 'dark'),
-            );
+    group('SettingsDao', () {
+      test('menyimpan, memperbarui, dan memantau nilai pengaturan', () async {
+        expect(await db.settingsDao.getSetting('theme_mode'), isNull);
 
-        var setting = await (db.select(db.appSettings)
-              ..where((tbl) => tbl.key.equals('theme_mode')))
-            .getSingle();
-        expect(setting.value, 'dark');
+        final events = <String?>[];
+        final sub = db.settingsDao.watchSetting('theme_mode').listen(events.add);
+        await pumpEventQueue();
+        expect(events.last, isNull);
 
-        await db.into(db.appSettings).insert(
-              AppSettingsCompanion.insert(key: 'theme_mode', value: 'light'),
-              mode: InsertMode.insertOrReplace,
-            );
+        await db.settingsDao.setSetting('theme_mode', 'dark');
+        await pumpEventQueue();
+        expect(await db.settingsDao.getSetting('theme_mode'), 'dark');
+        expect(events.last, 'dark');
 
-        setting = await (db.select(db.appSettings)
-              ..where((tbl) => tbl.key.equals('theme_mode')))
-            .getSingle();
-        expect(setting.value, 'light');
+        await db.settingsDao.setSetting('theme_mode', 'light');
+        await pumpEventQueue();
+        expect(await db.settingsDao.getSetting('theme_mode'), 'light');
+        expect(events.last, 'light');
+
+        await sub.cancel();
       });
     });
   });
@@ -188,6 +210,7 @@ void main() {
     final tempDir = await Directory.systemTemp.createTemp('activity_tracker_');
     final dbFile = File(p.join(tempDir.path, 'test_persist.sqlite'));
     final createdAt = DateTime(2026, 12, 25, 7, 30);
+    final startedAt = DateTime(2026, 12, 25, 7, 35);
 
     try {
       final firstSession = AppDatabase(NativeDatabase(dbFile));
@@ -197,6 +220,10 @@ void main() {
           name: 'Olahraga Pagi',
           durationMinutes: 40,
           isDone: const Value(true),
+          status: const Value('done'),
+          actualDurationMinutes: const Value(38),
+          startedAt: Value(startedAt),
+          elapsedSeconds: const Value(2280),
           createdAt: createdAt,
         ),
       );
@@ -211,7 +238,69 @@ void main() {
       expect(rows.first.name, 'Olahraga Pagi');
       expect(rows.first.durationMinutes, 40);
       expect(rows.first.isDone, true);
+      expect(rows.first.status, 'done');
+      expect(rows.first.actualDurationMinutes, 38);
+      expect(rows.first.startedAt, startedAt);
+      expect(rows.first.elapsedSeconds, 2280);
       expect(rows.first.createdAt, createdAt);
+    } finally {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    }
+  });
+
+  test('migrasi skema v1 ke v2 mempertahankan data dan memetakan is_done',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('activity_mig_');
+    final dbFile = File(p.join(tempDir.path, 'legacy_v1.sqlite'));
+
+    try {
+      final legacyExecutor = NativeDatabase(
+        dbFile,
+        setup: (rawDb) {
+          rawDb.execute('''
+            CREATE TABLE activities (
+              id TEXT NOT NULL PRIMARY KEY,
+              name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+              duration_minutes INTEGER NOT NULL CHECK (duration_minutes BETWEEN 1 AND 1440),
+              is_done INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+              created_at INTEGER NOT NULL
+            );
+          ''');
+          rawDb.execute('''
+            CREATE TABLE app_settings (
+              key TEXT NOT NULL PRIMARY KEY,
+              value TEXT NOT NULL
+            );
+          ''');
+          rawDb.execute(
+            "INSERT INTO activities (id, name, duration_minutes, is_done, created_at) VALUES ('v1-done', 'Selesai V1', 20, 1, 1766649600);",
+          );
+          rawDb.execute(
+            "INSERT INTO activities (id, name, duration_minutes, is_done, created_at) VALUES ('v1-open', 'Aktif V1', 30, 0, 1766653200);",
+          );
+          rawDb.execute('PRAGMA user_version = 1;');
+        },
+      );
+
+      final migratedDb = AppDatabase(legacyExecutor);
+      final rows = await migratedDb.activityDao.getAllActivities();
+      await migratedDb.close();
+
+      expect(rows.length, 2);
+      final doneRow = rows.firstWhere((r) => r.id == 'v1-done');
+      final openRow = rows.firstWhere((r) => r.id == 'v1-open');
+
+      expect(doneRow.status, 'done');
+      expect(doneRow.isDone, true);
+      expect(doneRow.actualDurationMinutes, isNull);
+      expect(doneRow.startedAt, isNull);
+      expect(doneRow.elapsedSeconds, 0);
+
+      expect(openRow.status, 'planned');
+      expect(openRow.isDone, false);
+      expect(openRow.elapsedSeconds, 0);
     } finally {
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);

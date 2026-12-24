@@ -20,11 +20,14 @@ void main() {
   test('CRUD melalui DriftActivityRepository menjaga seluruh field domain',
       () async {
     final createdAt = DateTime(2026, 12, 25, 8, 15);
+    final startedAt = DateTime(2026, 12, 25, 8, 20);
     final activity = Activity(
       id: 'repo-1',
       name: 'Menulis Dokumen',
       durationMinutes: 60,
-      isDone: false,
+      status: ActivityStatus.inProgress,
+      startedAt: startedAt,
+      elapsedSeconds: 300,
       createdAt: createdAt,
     );
 
@@ -37,7 +40,10 @@ void main() {
     final updated = activity.copyWith(
       name: 'Menulis Dokumen Final',
       durationMinutes: 75,
-      isDone: true,
+      status: ActivityStatus.done,
+      actualDurationMinutes: 62,
+      elapsedSeconds: 3720,
+      clearStartedAt: true,
     );
     await repository.updateActivity(updated);
     list = await repository.getActivities();

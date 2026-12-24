@@ -18,6 +18,18 @@ class ActivityDaoManager {
       $$AppSettingsTableTableManager(_db.attachedDatabase, _db.appSettings);
 }
 
+mixin _$SettingsDaoMixin on DatabaseAccessor<AppDatabase> {
+  $AppSettingsTable get appSettings => attachedDatabase.appSettings;
+  SettingsDaoManager get managers => SettingsDaoManager(this);
+}
+
+class SettingsDaoManager {
+  final _$SettingsDaoMixin _db;
+  SettingsDaoManager(this._db);
+  $$AppSettingsTableTableManager get appSettings =>
+      $$AppSettingsTableTableManager(_db.attachedDatabase, _db.appSettings);
+}
+
 class $ActivitiesTable extends Activities
     with TableInfo<$ActivitiesTable, ActivityEntry> {
   @override
@@ -72,6 +84,49 @@ class $ActivitiesTable extends Activities
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('planned'),
+  );
+  static const VerificationMeta _actualDurationMinutesMeta =
+      const VerificationMeta('actualDurationMinutes');
+  @override
+  late final GeneratedColumn<int> actualDurationMinutes = GeneratedColumn<int>(
+    'actual_duration_minutes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _startedAtMeta = const VerificationMeta(
+    'startedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startedAt = GeneratedColumn<DateTime>(
+    'started_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _elapsedSecondsMeta = const VerificationMeta(
+    'elapsedSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> elapsedSeconds = GeneratedColumn<int>(
+    'elapsed_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -89,6 +144,10 @@ class $ActivitiesTable extends Activities
     name,
     durationMinutes,
     isDone,
+    status,
+    actualDurationMinutes,
+    startedAt,
+    elapsedSeconds,
     createdAt,
   ];
   @override
@@ -133,6 +192,36 @@ class $ActivitiesTable extends Activities
         isDone.isAcceptableOrUnknown(data['is_done']!, _isDoneMeta),
       );
     }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('actual_duration_minutes')) {
+      context.handle(
+        _actualDurationMinutesMeta,
+        actualDurationMinutes.isAcceptableOrUnknown(
+          data['actual_duration_minutes']!,
+          _actualDurationMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('started_at')) {
+      context.handle(
+        _startedAtMeta,
+        startedAt.isAcceptableOrUnknown(data['started_at']!, _startedAtMeta),
+      );
+    }
+    if (data.containsKey('elapsed_seconds')) {
+      context.handle(
+        _elapsedSecondsMeta,
+        elapsedSeconds.isAcceptableOrUnknown(
+          data['elapsed_seconds']!,
+          _elapsedSecondsMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -166,6 +255,22 @@ class $ActivitiesTable extends Activities
         DriftSqlType.bool,
         data['${effectivePrefix}is_done'],
       )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      actualDurationMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}actual_duration_minutes'],
+      ),
+      startedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}started_at'],
+      ),
+      elapsedSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}elapsed_seconds'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -184,12 +289,20 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
   final String name;
   final int durationMinutes;
   final bool isDone;
+  final String status;
+  final int? actualDurationMinutes;
+  final DateTime? startedAt;
+  final int elapsedSeconds;
   final DateTime createdAt;
   const ActivityEntry({
     required this.id,
     required this.name,
     required this.durationMinutes,
     required this.isDone,
+    required this.status,
+    this.actualDurationMinutes,
+    this.startedAt,
+    required this.elapsedSeconds,
     required this.createdAt,
   });
   @override
@@ -199,6 +312,14 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     map['name'] = Variable<String>(name);
     map['duration_minutes'] = Variable<int>(durationMinutes);
     map['is_done'] = Variable<bool>(isDone);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || actualDurationMinutes != null) {
+      map['actual_duration_minutes'] = Variable<int>(actualDurationMinutes);
+    }
+    if (!nullToAbsent || startedAt != null) {
+      map['started_at'] = Variable<DateTime>(startedAt);
+    }
+    map['elapsed_seconds'] = Variable<int>(elapsedSeconds);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -209,6 +330,14 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
       name: Value(name),
       durationMinutes: Value(durationMinutes),
       isDone: Value(isDone),
+      status: Value(status),
+      actualDurationMinutes: actualDurationMinutes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(actualDurationMinutes),
+      startedAt: startedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startedAt),
+      elapsedSeconds: Value(elapsedSeconds),
       createdAt: Value(createdAt),
     );
   }
@@ -223,6 +352,12 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
       name: serializer.fromJson<String>(json['name']),
       durationMinutes: serializer.fromJson<int>(json['durationMinutes']),
       isDone: serializer.fromJson<bool>(json['isDone']),
+      status: serializer.fromJson<String>(json['status']),
+      actualDurationMinutes: serializer.fromJson<int?>(
+        json['actualDurationMinutes'],
+      ),
+      startedAt: serializer.fromJson<DateTime?>(json['startedAt']),
+      elapsedSeconds: serializer.fromJson<int>(json['elapsedSeconds']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -234,6 +369,10 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
       'name': serializer.toJson<String>(name),
       'durationMinutes': serializer.toJson<int>(durationMinutes),
       'isDone': serializer.toJson<bool>(isDone),
+      'status': serializer.toJson<String>(status),
+      'actualDurationMinutes': serializer.toJson<int?>(actualDurationMinutes),
+      'startedAt': serializer.toJson<DateTime?>(startedAt),
+      'elapsedSeconds': serializer.toJson<int>(elapsedSeconds),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -243,12 +382,22 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     String? name,
     int? durationMinutes,
     bool? isDone,
+    String? status,
+    Value<int?> actualDurationMinutes = const Value.absent(),
+    Value<DateTime?> startedAt = const Value.absent(),
+    int? elapsedSeconds,
     DateTime? createdAt,
   }) => ActivityEntry(
     id: id ?? this.id,
     name: name ?? this.name,
     durationMinutes: durationMinutes ?? this.durationMinutes,
     isDone: isDone ?? this.isDone,
+    status: status ?? this.status,
+    actualDurationMinutes: actualDurationMinutes.present
+        ? actualDurationMinutes.value
+        : this.actualDurationMinutes,
+    startedAt: startedAt.present ? startedAt.value : this.startedAt,
+    elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
     createdAt: createdAt ?? this.createdAt,
   );
   ActivityEntry copyWithCompanion(ActivitiesCompanion data) {
@@ -259,6 +408,14 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           ? data.durationMinutes.value
           : this.durationMinutes,
       isDone: data.isDone.present ? data.isDone.value : this.isDone,
+      status: data.status.present ? data.status.value : this.status,
+      actualDurationMinutes: data.actualDurationMinutes.present
+          ? data.actualDurationMinutes.value
+          : this.actualDurationMinutes,
+      startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
+      elapsedSeconds: data.elapsedSeconds.present
+          ? data.elapsedSeconds.value
+          : this.elapsedSeconds,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -270,13 +427,27 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           ..write('name: $name, ')
           ..write('durationMinutes: $durationMinutes, ')
           ..write('isDone: $isDone, ')
+          ..write('status: $status, ')
+          ..write('actualDurationMinutes: $actualDurationMinutes, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('elapsedSeconds: $elapsedSeconds, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, durationMinutes, isDone, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    durationMinutes,
+    isDone,
+    status,
+    actualDurationMinutes,
+    startedAt,
+    elapsedSeconds,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -285,6 +456,10 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           other.name == this.name &&
           other.durationMinutes == this.durationMinutes &&
           other.isDone == this.isDone &&
+          other.status == this.status &&
+          other.actualDurationMinutes == this.actualDurationMinutes &&
+          other.startedAt == this.startedAt &&
+          other.elapsedSeconds == this.elapsedSeconds &&
           other.createdAt == this.createdAt);
 }
 
@@ -293,6 +468,10 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
   final Value<String> name;
   final Value<int> durationMinutes;
   final Value<bool> isDone;
+  final Value<String> status;
+  final Value<int?> actualDurationMinutes;
+  final Value<DateTime?> startedAt;
+  final Value<int> elapsedSeconds;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const ActivitiesCompanion({
@@ -300,6 +479,10 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     this.name = const Value.absent(),
     this.durationMinutes = const Value.absent(),
     this.isDone = const Value.absent(),
+    this.status = const Value.absent(),
+    this.actualDurationMinutes = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.elapsedSeconds = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -308,6 +491,10 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     required String name,
     required int durationMinutes,
     this.isDone = const Value.absent(),
+    this.status = const Value.absent(),
+    this.actualDurationMinutes = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.elapsedSeconds = const Value.absent(),
     required DateTime createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -319,6 +506,10 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     Expression<String>? name,
     Expression<int>? durationMinutes,
     Expression<bool>? isDone,
+    Expression<String>? status,
+    Expression<int>? actualDurationMinutes,
+    Expression<DateTime>? startedAt,
+    Expression<int>? elapsedSeconds,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -327,6 +518,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
       if (name != null) 'name': name,
       if (durationMinutes != null) 'duration_minutes': durationMinutes,
       if (isDone != null) 'is_done': isDone,
+      if (status != null) 'status': status,
+      if (actualDurationMinutes != null)
+        'actual_duration_minutes': actualDurationMinutes,
+      if (startedAt != null) 'started_at': startedAt,
+      if (elapsedSeconds != null) 'elapsed_seconds': elapsedSeconds,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -337,6 +533,10 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     Value<String>? name,
     Value<int>? durationMinutes,
     Value<bool>? isDone,
+    Value<String>? status,
+    Value<int?>? actualDurationMinutes,
+    Value<DateTime?>? startedAt,
+    Value<int>? elapsedSeconds,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -345,6 +545,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
       name: name ?? this.name,
       durationMinutes: durationMinutes ?? this.durationMinutes,
       isDone: isDone ?? this.isDone,
+      status: status ?? this.status,
+      actualDurationMinutes:
+          actualDurationMinutes ?? this.actualDurationMinutes,
+      startedAt: startedAt ?? this.startedAt,
+      elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -365,6 +570,20 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     if (isDone.present) {
       map['is_done'] = Variable<bool>(isDone.value);
     }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (actualDurationMinutes.present) {
+      map['actual_duration_minutes'] = Variable<int>(
+        actualDurationMinutes.value,
+      );
+    }
+    if (startedAt.present) {
+      map['started_at'] = Variable<DateTime>(startedAt.value);
+    }
+    if (elapsedSeconds.present) {
+      map['elapsed_seconds'] = Variable<int>(elapsedSeconds.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -381,6 +600,10 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
           ..write('name: $name, ')
           ..write('durationMinutes: $durationMinutes, ')
           ..write('isDone: $isDone, ')
+          ..write('status: $status, ')
+          ..write('actualDurationMinutes: $actualDurationMinutes, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('elapsedSeconds: $elapsedSeconds, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -602,6 +825,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ActivitiesTable activities = $ActivitiesTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
   late final ActivityDao activityDao = ActivityDao(this as AppDatabase);
+  late final SettingsDao settingsDao = SettingsDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -615,6 +839,10 @@ typedef $$ActivitiesTableCreateCompanionBuilder =
       required String name,
       required int durationMinutes,
       Value<bool> isDone,
+      Value<String> status,
+      Value<int?> actualDurationMinutes,
+      Value<DateTime?> startedAt,
+      Value<int> elapsedSeconds,
       required DateTime createdAt,
       Value<int> rowid,
     });
@@ -624,6 +852,10 @@ typedef $$ActivitiesTableUpdateCompanionBuilder =
       Value<String> name,
       Value<int> durationMinutes,
       Value<bool> isDone,
+      Value<String> status,
+      Value<int?> actualDurationMinutes,
+      Value<DateTime?> startedAt,
+      Value<int> elapsedSeconds,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -654,6 +886,26 @@ class $$ActivitiesTableFilterComposer
 
   ColumnFilters<bool> get isDone => $composableBuilder(
     column: $table.isDone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get actualDurationMinutes => $composableBuilder(
+    column: $table.actualDurationMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get elapsedSeconds => $composableBuilder(
+    column: $table.elapsedSeconds,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -692,6 +944,26 @@ class $$ActivitiesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get actualDurationMinutes => $composableBuilder(
+    column: $table.actualDurationMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get elapsedSeconds => $composableBuilder(
+    column: $table.elapsedSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -720,6 +992,22 @@ class $$ActivitiesTableAnnotationComposer
 
   GeneratedColumn<bool> get isDone =>
       $composableBuilder(column: $table.isDone, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get actualDurationMinutes => $composableBuilder(
+    column: $table.actualDurationMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get startedAt =>
+      $composableBuilder(column: $table.startedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get elapsedSeconds => $composableBuilder(
+    column: $table.elapsedSeconds,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -760,6 +1048,10 @@ class $$ActivitiesTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<int> durationMinutes = const Value.absent(),
                 Value<bool> isDone = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<int?> actualDurationMinutes = const Value.absent(),
+                Value<DateTime?> startedAt = const Value.absent(),
+                Value<int> elapsedSeconds = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ActivitiesCompanion(
@@ -767,6 +1059,10 @@ class $$ActivitiesTableTableManager
                 name: name,
                 durationMinutes: durationMinutes,
                 isDone: isDone,
+                status: status,
+                actualDurationMinutes: actualDurationMinutes,
+                startedAt: startedAt,
+                elapsedSeconds: elapsedSeconds,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -776,6 +1072,10 @@ class $$ActivitiesTableTableManager
                 required String name,
                 required int durationMinutes,
                 Value<bool> isDone = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<int?> actualDurationMinutes = const Value.absent(),
+                Value<DateTime?> startedAt = const Value.absent(),
+                Value<int> elapsedSeconds = const Value.absent(),
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => ActivitiesCompanion.insert(
@@ -783,6 +1083,10 @@ class $$ActivitiesTableTableManager
                 name: name,
                 durationMinutes: durationMinutes,
                 isDone: isDone,
+                status: status,
+                actualDurationMinutes: actualDurationMinutes,
+                startedAt: startedAt,
+                elapsedSeconds: elapsedSeconds,
                 createdAt: createdAt,
                 rowid: rowid,
               ),

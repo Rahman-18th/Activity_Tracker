@@ -1,8 +1,9 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
-import 'dart:io';
+import 'package:path_provider/path_provider.dart';
 
 part 'app_database.g.dart';
 
@@ -14,6 +15,10 @@ class Activities extends Table {
         const CustomExpression<bool>('duration_minutes BETWEEN 1 AND 1440'),
       )();
   BoolColumn get isDone => boolean().withDefault(const Constant(false))();
+  TextColumn get status => text().withDefault(const Constant('planned'))();
+  IntColumn get actualDurationMinutes => integer().nullable()();
+  DateTimeColumn get startedAt => dateTime().nullable()();
+  IntColumn get elapsedSeconds => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
 
   @override
@@ -52,16 +57,55 @@ class ActivityDao extends DatabaseAccessor<AppDatabase> with _$ActivityDaoMixin 
       (delete(activities)..where((tbl) => tbl.id.equals(id))).go();
 }
 
-@DriftDatabase(tables: [Activities, AppSettings], daos: [ActivityDao])
+@DriftAccessor(tables: [AppSettings])
+class SettingsDao extends DatabaseAccessor<AppDatabase> with _$SettingsDaoMixin {
+  SettingsDao(super.db);
+
+  Future<String?> getSetting(String key) async {
+    final row = await (select(appSettings)
+          ..where((tbl) => tbl.key.equals(key)))
+        .getSingleOrNull();
+    return row?.value;
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    await into(appSettings).insert(
+      AppSettingsCompanion.insert(key: key, value: value),
+      mode: InsertMode.insertOrReplace,
+    );
+  }
+
+  Stream<String?> watchSetting(String key) {
+    return (select(appSettings)..where((tbl) => tbl.key.equals(key)))
+        .watchSingleOrNull()
+        .map((row) => row?.value);
+  }
+}
+
+@DriftDatabase(
+  tables: [Activities, AppSettings],
+  daos: [ActivityDao, SettingsDao],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.addColumn(activities, activities.status);
+            await m.addColumn(activities, activities.actualDurationMinutes);
+            await m.addColumn(activities, activities.startedAt);
+            await m.addColumn(activities, activities.elapsedSeconds);
+            await customStatement(
+              "UPDATE activities SET status = 'done' WHERE is_done = 1;",
+            );
+          }
+        },
       );
 }
 
