@@ -208,9 +208,8 @@ class ActivityListPage extends ConsumerWidget {
           Expanded(
             child: activitiesAsync.when(
               data: (allActivities) {
-                final filtered = allActivities
-                    .where((activity) => selectedFilter.matches(activity))
-                    .toList();
+                final filtered =
+                    allActivities.where(selectedFilter.matches).toList();
 
                 if (filtered.isEmpty) {
                   return Center(

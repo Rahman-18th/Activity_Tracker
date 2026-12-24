@@ -96,13 +96,13 @@
 **Target:** Aplikasi siap build rilis untuk distribusi internal/store.  
 **File terkait:** `android/app/build.gradle.kts`, `android/app/src/main/AndroidManifest.xml`, `ios/Runner/Info.plist`, `analysis_options.yaml`, `.github/workflows/**`
 
-- [ ] **1.5.1** Ubah `applicationId` & `namespace` di `android/app/build.gradle.kts` dan `PRODUCT_BUNDLE_IDENTIFIER` iOS dari `com.example.*` ke ID unik produksi.
-- [ ] **1.5.2** Konfigurasikan release signing (`key.properties` di-ignore Git) serta aktifkan `isMinifyEnabled = true` dan `isShrinkResources = true`.
-- [ ] **1.5.3** Set `android:allowBackup="false"` di `AndroidManifest.xml`.
-- [ ] **1.5.4** Pasang ikon aplikasi & splash screen custom (`flutter_launcher_icons`, `flutter_native_splash` atau aset native).
-- [ ] **1.5.5** Perketat aturan lint di `analysis_options.yaml` (`avoid_print`, `prefer_const_constructors`, dll.) dan buat workflow GitHub Actions (`flutter analyze` + `flutter test` + build check).
-- [ ] **1.5.6** Uji `flutter build appbundle --release --obfuscate --split-debug-info=build/symbols` di perangkat fisik.
-- [ ] **Verifikasi M1.5 (Gate Rilis Fase 1):** `flutter analyze`, `flutter test`, dan build release berhasil tanpa error.
+- [x] **1.5.1** Ubah `applicationId` & `namespace` di `android/app/build.gradle.kts` (`com.rahman18th.activity_tracker`, plus pindah `MainActivity.kt`) dan `PRODUCT_BUNDLE_IDENTIFIER` iOS (`com.rahman18th.activityTracker`) dari `com.example.*`.
+- [x] **1.5.2** Konfigurasikan release signing (`key.properties` di-ignore Git + `android/key.properties.example`), aktifkan `isMinifyEnabled = true`, `isShrinkResources = true`, dan tambahkan `android/app/proguard-rules.pro`. *(Buat keystore produksi lokal sebelum upload ke store)*
+- [x] **1.5.3** Set `android:allowBackup="false"` dan `android:label="Activity Tracker"` di `AndroidManifest.xml`.
+- [x] **1.5.4** Pasang ikon aplikasi & splash screen custom (aset native Android, iOS, Web dari `assets/branding/app_icon.png`).
+- [x] **1.5.5** Perketat aturan lint di `analysis_options.yaml` (`avoid_print`, `prefer_const_constructors`, dll.) dan buat workflow GitHub Actions (`.github/workflows/ci.yml`: `flutter analyze` + `flutter test` + build check).
+- [ ] **1.5.6** Uji `flutter build appbundle --release --obfuscate --split-debug-info=build/symbols` di perangkat fisik. *(Build lokal berhasil: `app-release.aab` 51.8 MB; tinggal uji perangkat fisik + keystore produksi)*
+- [ ] **Verifikasi M1.5 (Gate Rilis Fase 1):** `flutter analyze` (`No issues found!`), `flutter test` (39/39 lulus), dan build release berhasil tanpa error *(menunggu verifikasi perangkat fisik dengan keystore produksi)*.
 
 ---
 

@@ -1,0 +1,10 @@
+# Salin file ini menjadi android/key.properties dan isi dengan kredensial keystore produksi.
+# JANGAN commit android/key.properties atau file .jks/.keystore ke Git (sudah di-ignore di android/.gitignore).
+#
+# Contoh membuat keystore upload baru:
+# keytool -genkey -v -keystore android/app/upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+
+storePassword=GANTI_DENGAN_STORE_PASSWORD
+keyPassword=GANTI_DENGAN_KEY_PASSWORD
+keyAlias=upload
+storeFile=upload-keystore.jks
