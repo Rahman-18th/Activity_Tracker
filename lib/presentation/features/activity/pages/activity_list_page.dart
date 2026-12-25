@@ -175,6 +175,12 @@ class ActivityListPage extends ConsumerWidget {
         title: const Text('Jadwal Aktivitas'),
         actions: [
           IconButton(
+            key: const Key('analytics_button'),
+            icon: const Icon(Icons.analytics_outlined),
+            tooltip: 'Analitik & Streak',
+            onPressed: () => context.push('/analytics'),
+          ),
+          IconButton(
             key: const Key('settings_button'),
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'Pengaturan',

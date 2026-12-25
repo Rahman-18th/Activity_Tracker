@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../domain/entities/activity.dart';
 import '../../../../domain/services/activity_timer.dart';
+import '../../notifications/providers/notification_notifier.dart';
 import '../providers/activity_notifier.dart';
 
 class ActivityTimerPage extends ConsumerStatefulWidget {
@@ -62,6 +63,45 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
       }
     }
     return null;
+  }
+
+  Future<void> _pickReminder(BuildContext context, Activity activity) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+    );
+    if (picked == null || !context.mounted) {
+      return;
+    }
+    final now = DateTime.now();
+    var scheduledAt = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      picked.hour,
+      picked.minute,
+    );
+    if (!scheduledAt.isAfter(now)) {
+      scheduledAt = scheduledAt.add(const Duration(days: 1));
+    }
+
+    final ok = await ref
+        .read(notificationControllerProvider)
+        .scheduleReminder(activity: activity, scheduledAt: scheduledAt);
+    if (!context.mounted) {
+      return;
+    }
+    final hh = picked.hour.toString().padLeft(2, '0');
+    final mm = picked.minute.toString().padLeft(2, '0');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Pengingat dijadwalkan pukul $hh:$mm'
+              : 'Izin notifikasi belum diaktifkan',
+        ),
+      ),
+    );
   }
 
   @override
@@ -213,6 +253,13 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
                           onPressed: () => notifier.resetActivity(activity),
                           icon: const Icon(Icons.replay),
                           label: const Text('Reset'),
+                        ),
+                      if (!activity.isDone)
+                        OutlinedButton.icon(
+                          key: const Key('timer_reminder_button'),
+                          onPressed: () => _pickReminder(context, activity),
+                          icon: const Icon(Icons.notifications_outlined),
+                          label: const Text('Pengingat'),
                         ),
                     ],
                   ),

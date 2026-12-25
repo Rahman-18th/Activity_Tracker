@@ -32,7 +32,7 @@
 - [ ] **Fase 2 — Cloud Sync, Notifikasi & Engagement**
   - [x] **M2.1 — Autentikasi & Skema Supabase (PostgreSQL + RLS)**
   - [ ] **M2.2 — Offline-First Sync Engine**
-  - [ ] **M2.3 — Notifikasi Pintar, Streak & Analytics Dashboard**
+  - [x] **M2.3 — Notifikasi Pintar, Streak & Analytics Dashboard**
 - [ ] **Fase 3 — Inovasi AI & Penjadwalan Adaptif**
   - [ ] **M3.1 — Energy-Level Sync**
   - [ ] **M3.2 — Anti-Procrastination Shrinker (Misi Mikro 2 Menit)**
@@ -123,10 +123,10 @@
 - [ ] **Verifikasi M2.2:** Jalankan `flutter analyze` (`No issues found!`), `flutter test` (61/61 lulus), dan uji sinkronisasi antar 2 emulator/perangkat *(menunggu uji live 2 perangkat dengan Supabase)*.
 
 ### M2.3 — Notifikasi Pintar, Streak & Analytics Dashboard
-- [ ] **2.3.1** Integrasikan `flutter_local_notifications` untuk pengingat jadwal aktivitas + aksi cepat (*Selesai* / *Tunda*).
-- [ ] **2.3.2** Bangun logika **Streak & Poin** (berbasis hari aktif penyelesaian tugas, tersimpan di Drift & sync).
-- [ ] **2.3.3** Bangun halaman **Analytics Dashboard** (total jam fokus, tingkat penyelesaian, heatmap mingguan).
-- [ ] **Verifikasi M2.3:** Unit test perhitungan streak & statistik lulus; `flutter analyze` bersih.
+- [x] **2.3.1** Integrasikan `flutter_local_notifications` untuk pengingat jadwal aktivitas + aksi cepat (*Selesai* / *Tunda*). *(Plus permission `POST_NOTIFICATIONS` di AndroidManifest & tombol Pengingat di halaman Timer)*
+- [x] **2.3.2** Bangun logika **Streak & Poin** (berbasis hari aktif penyelesaian tugas, tersimpan di Drift & diturunkan deterministik dari aktivitas tersinkronisasi agar konsisten antar perangkat).
+- [x] **2.3.3** Bangun halaman **Analytics Dashboard** (total jam fokus, tingkat penyelesaian, streak, poin, heatmap 7 & 28 hari, dan lencana pencapaian).
+- [x] **Verifikasi M2.3:** Unit test perhitungan streak, statistik & aksi notifikasi lulus (71/71); `flutter analyze` bersih (`No issues found!`).
 
 ---
 

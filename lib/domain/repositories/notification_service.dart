@@ -1,0 +1,52 @@
+import '../entities/activity.dart';
+
+enum NotificationQuickAction {
+  complete,
+  snooze;
+
+  static NotificationQuickAction? fromActionId(String? actionId) {
+    switch (actionId) {
+      case 'complete':
+        return NotificationQuickAction.complete;
+      case 'snooze':
+        return NotificationQuickAction.snooze;
+      default:
+        return null;
+    }
+  }
+}
+
+class NotificationActionEvent {
+  final String activityId;
+  final NotificationQuickAction action;
+
+  const NotificationActionEvent({
+    required this.activityId,
+    required this.action,
+  });
+}
+
+/// Hash FNV-1a 32-bit stabil agar notification ID konsisten antar restart app.
+int notificationIdForActivity(String activityId) {
+  var hash = 0x811c9dc5;
+  for (final codeUnit in activityId.codeUnits) {
+    hash ^= codeUnit;
+    hash = (hash * 0x01000193) & 0xffffffff;
+  }
+  return hash & 0x7fffffff;
+}
+
+abstract class NotificationService {
+  Future<void> initialize({
+    void Function(NotificationActionEvent event)? onAction,
+  });
+
+  Future<bool> requestPermissions();
+
+  Future<void> scheduleActivityReminder({
+    required Activity activity,
+    required DateTime scheduledAt,
+  });
+
+  Future<void> cancelReminder(String activityId);
+}

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../presentation/features/activity/pages/activity_list_page.dart';
 import '../../presentation/features/activity/pages/activity_timer_page.dart';
+import '../../presentation/features/analytics/pages/analytics_page.dart';
 import '../../presentation/features/auth/pages/auth_page.dart';
 import '../../presentation/features/auth/providers/auth_notifier.dart';
 import '../../presentation/features/settings/pages/settings_page.dart';
@@ -70,6 +71,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings',
         builder: (context, state) => const SettingsPage(),
+      ),
+      GoRoute(
+        path: '/analytics',
+        builder: (context, state) => const AnalyticsPage(),
       ),
     ],
   );
