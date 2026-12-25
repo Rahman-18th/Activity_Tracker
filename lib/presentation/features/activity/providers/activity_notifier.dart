@@ -12,9 +12,14 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
   return db;
 });
 
-final activityRepositoryProvider = Provider<ActivityRepository>((ref) {
+final driftActivityRepositoryProvider =
+    Provider<DriftActivityRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return DriftActivityRepository(db);
+});
+
+final activityRepositoryProvider = Provider<ActivityRepository>((ref) {
+  return ref.watch(driftActivityRepositoryProvider);
 });
 
 final activityFilterProvider =
@@ -52,27 +57,56 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
   }
 
   Future<void> addActivity(String name, int durationMinutes) async {
+    final nowUtc = truncateToUtcSeconds(DateTime.now());
     final newActivity = Activity(
       name: name,
       durationMinutes: durationMinutes,
+      syncStatus: SyncStatus.pendingCreate,
+      version: 1,
+      updatedAt: nowUtc,
     );
     await _mutate((repo) => repo.addActivity(newActivity));
   }
 
   Future<void> restoreActivity(Activity activity) async {
-    await _mutate((repo) => repo.addActivity(activity));
+    final nowUtc = truncateToUtcSeconds(DateTime.now());
+    final restored = activity.copyWith(
+      clearDeletedAt: true,
+      version: activity.remoteId == null ? activity.version : activity.version + 1,
+      syncStatus: activity.remoteId == null
+          ? SyncStatus.pendingCreate
+          : SyncStatus.pendingUpdate,
+      updatedAt: nowUtc,
+    );
+    await _mutate((repo) => repo.addActivity(restored));
   }
 
   Future<void> importActivities(List<Activity> activities) async {
+    final nowUtc = truncateToUtcSeconds(DateTime.now());
     await _mutate((repo) async {
       for (final activity in activities) {
-        await repo.addActivity(activity);
+        final staged = activity.copyWith(
+          syncStatus: activity.remoteId == null
+              ? SyncStatus.pendingCreate
+              : SyncStatus.pendingUpdate,
+          updatedAt: nowUtc,
+        );
+        await repo.addActivity(staged);
       }
     });
   }
 
   Future<void> updateActivity(Activity activity) async {
-    await _mutate((repo) => repo.updateActivity(activity));
+    final nowUtc = truncateToUtcSeconds(DateTime.now());
+    final nextSyncStatus = activity.syncStatus == SyncStatus.pendingCreate
+        ? SyncStatus.pendingCreate
+        : SyncStatus.pendingUpdate;
+    final updated = activity.copyWith(
+      version: activity.version + 1,
+      syncStatus: nextSyncStatus,
+      updatedAt: nowUtc,
+    );
+    await _mutate((repo) => repo.updateActivity(updated));
   }
 
   Future<void> deleteActivity(String id) async {

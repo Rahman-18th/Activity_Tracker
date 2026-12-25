@@ -1,9 +1,9 @@
-import 'package:activity_tracker/core/router/app_router.dart';
 import 'package:activity_tracker/data/datasources/local/app_database.dart';
 import 'package:activity_tracker/data/repositories/drift_activity_repository.dart';
 import 'package:activity_tracker/domain/entities/activity.dart';
 import 'package:activity_tracker/main.dart';
 import 'package:activity_tracker/presentation/features/activity/providers/activity_notifier.dart';
+import 'package:activity_tracker/presentation/features/auth/providers/auth_notifier.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,9 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late AppDatabase testDb;
 
-  setUp(() {
+  setUp(() async {
     testDb = AppDatabase(NativeDatabase.memory());
-    AppRouter.router.go('/');
+    await testDb.settingsDao.setSetting(guestModeSettingKey, 'true');
   });
 
   tearDown(() async {

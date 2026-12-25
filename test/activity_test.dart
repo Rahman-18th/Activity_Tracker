@@ -170,10 +170,40 @@ void main() {
         startedAt: DateTime(2026, 12, 25, 9, 0),
         elapsedSeconds: 1200,
         createdAt: DateTime(2026, 12, 25, 8, 30),
+        remoteId: 'remote-uuid-1',
+        version: 3,
+        syncStatus: SyncStatus.pendingUpdate,
+        updatedAt: DateTime.utc(2026, 12, 25, 2, 0),
+        deletedAt: DateTime.utc(2026, 12, 25, 3, 0),
       );
 
       final parsed = Activity.fromJson(original.toJson());
       expect(parsed, equals(original));
+    });
+
+    test('validasi menolak version < 1 dan copyWith bisa hapus remoteId/deletedAt',
+        () {
+      expect(
+        () => Activity(name: 'Invalid', durationMinutes: 10, version: 0),
+        throwsArgumentError,
+      );
+
+      final original = Activity(
+        id: 'sync-1',
+        name: 'Sync Item',
+        durationMinutes: 20,
+        remoteId: 'rem-1',
+        deletedAt: DateTime.utc(2026, 12, 25, 4, 0),
+      );
+
+      final cleared = original.copyWith(
+        clearRemoteId: true,
+        clearDeletedAt: true,
+        syncStatus: SyncStatus.pendingCreate,
+      );
+      expect(cleared.remoteId, isNull);
+      expect(cleared.deletedAt, isNull);
+      expect(cleared.syncStatus, SyncStatus.pendingCreate);
     });
   });
 }

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../domain/services/activity_backup_service.dart';
 import '../../activity/providers/activity_notifier.dart';
+import '../../auth/providers/auth_notifier.dart';
+import '../../sync/providers/sync_notifier.dart';
 import '../providers/settings_notifier.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -95,12 +98,69 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeModeAsync = ref.watch(themeModeProvider);
     final currentMode = themeModeAsync.value ?? ThemeMode.system;
+    final authState = ref.watch(authStateProvider);
+    final syncState = ref.watch(syncControllerProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Text(
+            'Akun',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (authState.isAuthenticated) ...[
+            ListTile(
+              key: const Key('account_status_tile'),
+              leading: const Icon(Icons.verified_user_outlined),
+              title: Text(authState.user!.displayName ?? authState.user!.email),
+              subtitle: Text(authState.user!.email),
+              trailing: TextButton(
+                key: const Key('sign_out_button'),
+                onPressed: authState.isSubmitting
+                    ? null
+                    : () => ref.read(authStateProvider.notifier).signOut(),
+                child: const Text('Keluar'),
+              ),
+            ),
+            ListTile(
+              key: const Key('sync_status_tile'),
+              leading: const Icon(Icons.sync),
+              title: Text(
+                syncState.isSyncing
+                    ? 'Menyinkronkan...'
+                    : 'Sinkronisasi Cloud',
+              ),
+              subtitle: Text(
+                syncState.errorMessage ??
+                    syncState.statusMessage ??
+                    '${syncState.pendingCount} perubahan menunggu sync',
+              ),
+              trailing: TextButton(
+                key: const Key('sync_now_button'),
+                onPressed: syncState.isSyncing
+                    ? null
+                    : () => ref.read(syncControllerProvider.notifier).syncNow(),
+                child: const Text('Sinkron'),
+              ),
+            ),
+          ] else
+            ListTile(
+              key: const Key('account_status_tile'),
+              leading: const Icon(Icons.offline_bolt_outlined),
+              title: const Text('Mode Tamu (Offline)'),
+              subtitle: const Text('Masuk atau daftar untuk sinkronisasi cloud'),
+              trailing: TextButton(
+                key: const Key('open_auth_button'),
+                onPressed: () => context.push('/auth'),
+                child: const Text('Masuk'),
+              ),
+            ),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 16),
           Text(
             'Tampilan',
             style: Theme.of(context).textTheme.titleMedium,

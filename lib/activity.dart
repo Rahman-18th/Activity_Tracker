@@ -35,6 +35,32 @@ enum ActivityStatus {
   }
 }
 
+enum SyncStatus {
+  synced,
+  pendingCreate,
+  pendingUpdate,
+  pendingDelete;
+
+  static SyncStatus fromNameOrFallback(String? value) {
+    if (value != null) {
+      for (final status in SyncStatus.values) {
+        if (status.name == value) {
+          return status;
+        }
+      }
+    }
+    return SyncStatus.synced;
+  }
+}
+
+DateTime truncateToUtcSeconds(DateTime value) {
+  final utc = value.toUtc();
+  return DateTime.fromMillisecondsSinceEpoch(
+    (utc.millisecondsSinceEpoch ~/ 1000) * 1000,
+    isUtc: true,
+  );
+}
+
 class Activity {
   static const int maxNameLength = 100;
   static const int maxDurationMinutes = 1440;
@@ -48,13 +74,21 @@ class Activity {
   final DateTime? startedAt;
   final int elapsedSeconds;
   final DateTime createdAt;
+  final String? remoteId;
+  final int version;
+  final SyncStatus syncStatus;
+  final DateTime updatedAt;
+  final DateTime? deletedAt;
 
   bool get isDone => status == ActivityStatus.done;
 
+  bool get isDeleted => deletedAt != null;
+
   bool get isActive =>
-      status == ActivityStatus.planned ||
-      status == ActivityStatus.inProgress ||
-      status == ActivityStatus.paused;
+      deletedAt == null &&
+      (status == ActivityStatus.planned ||
+          status == ActivityStatus.inProgress ||
+          status == ActivityStatus.paused);
 
   Activity({
     String? id,
@@ -66,11 +100,18 @@ class Activity {
     this.startedAt,
     this.elapsedSeconds = 0,
     DateTime? createdAt,
+    this.remoteId,
+    this.version = 1,
+    this.syncStatus = SyncStatus.synced,
+    DateTime? updatedAt,
+    DateTime? deletedAt,
   })  : id = id ?? '${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}',
         name = name.trim(),
         status =
             status ?? (isDone ? ActivityStatus.done : ActivityStatus.planned),
-        createdAt = createdAt ?? DateTime.now() {
+        createdAt = createdAt ?? DateTime.now(),
+        updatedAt = (updatedAt ?? createdAt ?? DateTime.now()).toUtc(),
+        deletedAt = deletedAt?.toUtc() {
     if (this.name.isEmpty) {
       throw ArgumentError.value(name, 'name', 'Nama tidak boleh kosong');
     }
@@ -102,6 +143,13 @@ class Activity {
         'Durasi berjalan tidak boleh negatif',
       );
     }
+    if (version < 1) {
+      throw ArgumentError.value(
+        version,
+        'version',
+        'Versi tidak boleh kurang dari 1',
+      );
+    }
   }
 
   Activity copyWith({
@@ -116,6 +164,13 @@ class Activity {
     bool clearStartedAt = false,
     int? elapsedSeconds,
     DateTime? createdAt,
+    String? remoteId,
+    bool clearRemoteId = false,
+    int? version,
+    SyncStatus? syncStatus,
+    DateTime? updatedAt,
+    DateTime? deletedAt,
+    bool clearDeletedAt = false,
   }) {
     final ActivityStatus nextStatus;
     if (status != null) {
@@ -143,6 +198,11 @@ class Activity {
       startedAt: clearStartedAt ? null : (startedAt ?? this.startedAt),
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       createdAt: createdAt ?? this.createdAt,
+      remoteId: clearRemoteId ? null : (remoteId ?? this.remoteId),
+      version: version ?? this.version,
+      syncStatus: syncStatus ?? this.syncStatus,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
     );
   }
 
@@ -157,6 +217,11 @@ class Activity {
       'startedAt': startedAt?.toIso8601String(),
       'elapsedSeconds': elapsedSeconds,
       'createdAt': createdAt.toIso8601String(),
+      'remoteId': remoteId,
+      'version': version,
+      'syncStatus': syncStatus.name,
+      'updatedAt': updatedAt.toUtc().toIso8601String(),
+      'deletedAt': deletedAt?.toUtc().toIso8601String(),
     };
   }
 
@@ -170,6 +235,11 @@ class Activity {
     final startedAtRaw = json['startedAt'];
     final elapsedRaw = json['elapsedSeconds'];
     final createdAtRaw = json['createdAt'];
+    final remoteIdRaw = json['remoteId'];
+    final versionRaw = json['version'];
+    final syncStatusRaw = json['syncStatus'];
+    final updatedAtRaw = json['updatedAt'];
+    final deletedAtRaw = json['deletedAt'];
 
     if (id is! String || id.trim().isEmpty) {
       throw const FormatException('Field "id" aktivitas tidak valid.');
@@ -201,6 +271,15 @@ class Activity {
     if (createdAtRaw is! String) {
       throw const FormatException('Field "createdAt" aktivitas tidak valid.');
     }
+    if (remoteIdRaw != null && remoteIdRaw is! String) {
+      throw const FormatException('Field "remoteId" aktivitas tidak valid.');
+    }
+    if (versionRaw != null && versionRaw is! int) {
+      throw const FormatException('Field "version" aktivitas tidak valid.');
+    }
+    if (syncStatusRaw != null && syncStatusRaw is! String) {
+      throw const FormatException('Field "syncStatus" aktivitas tidak valid.');
+    }
 
     DateTime? parsedStartedAt;
     if (startedAtRaw != null) {
@@ -220,6 +299,32 @@ class Activity {
       throw const FormatException('Format tanggal "createdAt" tidak valid.');
     }
 
+    DateTime? parsedUpdatedAt;
+    if (updatedAtRaw != null) {
+      if (updatedAtRaw is! String) {
+        throw const FormatException('Field "updatedAt" aktivitas tidak valid.');
+      }
+      parsedUpdatedAt = DateTime.tryParse(updatedAtRaw)?.toUtc();
+      if (parsedUpdatedAt == null) {
+        throw const FormatException(
+          'Format tanggal "updatedAt" tidak valid.',
+        );
+      }
+    }
+
+    DateTime? parsedDeletedAt;
+    if (deletedAtRaw != null) {
+      if (deletedAtRaw is! String) {
+        throw const FormatException('Field "deletedAt" aktivitas tidak valid.');
+      }
+      parsedDeletedAt = DateTime.tryParse(deletedAtRaw)?.toUtc();
+      if (parsedDeletedAt == null) {
+        throw const FormatException(
+          'Format tanggal "deletedAt" tidak valid.',
+        );
+      }
+    }
+
     final status = ActivityStatus.fromNameOrFallback(
       statusRaw as String?,
       isDoneFallback: (isDoneRaw as bool?) ?? false,
@@ -235,6 +340,11 @@ class Activity {
         startedAt: parsedStartedAt,
         elapsedSeconds: (elapsedRaw as int?) ?? 0,
         createdAt: parsedCreatedAt,
+        remoteId: remoteIdRaw as String?,
+        version: (versionRaw as int?) ?? 1,
+        syncStatus: SyncStatus.fromNameOrFallback(syncStatusRaw as String?),
+        updatedAt: parsedUpdatedAt,
+        deletedAt: parsedDeletedAt,
       );
     } on ArgumentError catch (e) {
       throw FormatException('Data aktivitas tidak valid: ${e.message}');
@@ -253,7 +363,12 @@ class Activity {
           actualDurationMinutes == other.actualDurationMinutes &&
           startedAt == other.startedAt &&
           elapsedSeconds == other.elapsedSeconds &&
-          createdAt == other.createdAt;
+          createdAt == other.createdAt &&
+          remoteId == other.remoteId &&
+          version == other.version &&
+          syncStatus == other.syncStatus &&
+          updatedAt == other.updatedAt &&
+          deletedAt == other.deletedAt;
 
   @override
   int get hashCode => Object.hash(
@@ -265,5 +380,10 @@ class Activity {
         startedAt,
         elapsedSeconds,
         createdAt,
+        remoteId,
+        version,
+        syncStatus,
+        updatedAt,
+        deletedAt,
       );
 }

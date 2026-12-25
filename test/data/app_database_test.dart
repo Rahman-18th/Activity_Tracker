@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:activity_tracker/data/datasources/local/app_database.dart';
-import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -127,6 +127,8 @@ void main() {
             status: 'done',
             elapsedSeconds: 0,
             createdAt: createdAt,
+            version: 1,
+            syncStatus: 'synced',
           ),
         );
         await pumpEventQueue();
@@ -301,10 +303,105 @@ void main() {
       expect(openRow.status, 'planned');
       expect(openRow.isDone, false);
       expect(openRow.elapsedSeconds, 0);
+      expect(doneRow.version, 1);
+      expect(doneRow.syncStatus, 'synced');
+      expect(doneRow.updatedAt, doneRow.createdAt);
+      expect(doneRow.deletedAt, isNull);
     } finally {
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);
       }
     }
+  });
+
+  test('migrasi skema v2 ke v3 menambahkan kolom sync dan mengisi updated_at',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('activity_mig_v2_');
+    final dbFile = File(p.join(tempDir.path, 'legacy_v2.sqlite'));
+
+    try {
+      final legacyExecutor = NativeDatabase(
+        dbFile,
+        setup: (rawDb) {
+          rawDb.execute('''
+            CREATE TABLE activities (
+              id TEXT NOT NULL PRIMARY KEY,
+              name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+              duration_minutes INTEGER NOT NULL CHECK (duration_minutes BETWEEN 1 AND 1440),
+              is_done INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+              status TEXT NOT NULL DEFAULT 'planned',
+              actual_duration_minutes INTEGER,
+              started_at INTEGER,
+              elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+              created_at INTEGER NOT NULL
+            );
+          ''');
+          rawDb.execute('''
+            CREATE TABLE app_settings (
+              key TEXT NOT NULL PRIMARY KEY,
+              value TEXT NOT NULL
+            );
+          ''');
+          rawDb.execute(
+            "INSERT INTO activities (id, name, duration_minutes, is_done, status, created_at) VALUES ('v2-1', 'Data V2', 45, 0, 'inProgress', 1766653200);",
+          );
+          rawDb.execute('PRAGMA user_version = 2;');
+        },
+      );
+
+      final migratedDb = AppDatabase(legacyExecutor);
+      final rows = await migratedDb.activityDao.getAllActivities();
+      await migratedDb.close();
+
+      expect(rows.length, 1);
+      expect(rows.first.id, 'v2-1');
+      expect(rows.first.status, 'inProgress');
+      expect(rows.first.remoteId, isNull);
+      expect(rows.first.version, 1);
+      expect(rows.first.syncStatus, 'synced');
+      expect(rows.first.updatedAt, rows.first.createdAt);
+      expect(rows.first.deletedAt, isNull);
+    } finally {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    }
+  });
+
+  test('query tampilan menyembunyikan soft-delete tetapi pending tetap terbaca',
+      () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final now = DateTime.utc(2026, 12, 25, 10, 0);
+
+    await db.activityDao.insertActivity(
+      ActivitiesCompanion.insert(
+        id: 'alive-1',
+        name: 'Masih Aktif',
+        durationMinutes: 20,
+        createdAt: now,
+        syncStatus: const Value('synced'),
+        updatedAt: Value(now),
+      ),
+    );
+    await db.activityDao.insertActivity(
+      ActivitiesCompanion.insert(
+        id: 'del-1',
+        name: 'Terhapus Soft',
+        durationMinutes: 20,
+        createdAt: now,
+        syncStatus: const Value('pendingDelete'),
+        updatedAt: Value(now),
+        deletedAt: Value(now),
+      ),
+    );
+
+    final visible = await db.activityDao.getAllActivities();
+    final pending = await db.activityDao.getPendingSyncActivities();
+    final softDeleted = await db.activityDao.getActivityById('del-1');
+    await db.close();
+
+    expect(visible.map((e) => e.id).toList(), ['alive-1']);
+    expect(pending.map((e) => e.id).toList(), ['del-1']);
+    expect(softDeleted?.deletedAt, isNotNull);
   });
 }

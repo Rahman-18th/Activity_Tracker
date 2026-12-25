@@ -138,6 +138,63 @@ class $ActivitiesTable extends Activities
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _remoteIdMeta = const VerificationMeta(
+    'remoteId',
+  );
+  @override
+  late final GeneratedColumn<String> remoteId = GeneratedColumn<String>(
+    'remote_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
+  @override
+  late final GeneratedColumn<int> version = GeneratedColumn<int>(
+    'version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _syncStatusMeta = const VerificationMeta(
+    'syncStatus',
+  );
+  @override
+  late final GeneratedColumn<String> syncStatus = GeneratedColumn<String>(
+    'sync_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('synced'),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -149,6 +206,11 @@ class $ActivitiesTable extends Activities
     startedAt,
     elapsedSeconds,
     createdAt,
+    remoteId,
+    version,
+    syncStatus,
+    updatedAt,
+    deletedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -230,6 +292,36 @@ class $ActivitiesTable extends Activities
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('remote_id')) {
+      context.handle(
+        _remoteIdMeta,
+        remoteId.isAcceptableOrUnknown(data['remote_id']!, _remoteIdMeta),
+      );
+    }
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    }
+    if (data.containsKey('sync_status')) {
+      context.handle(
+        _syncStatusMeta,
+        syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -275,6 +367,26 @@ class $ActivitiesTable extends Activities
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      remoteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}remote_id'],
+      ),
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}version'],
+      )!,
+      syncStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_status'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
     );
   }
 
@@ -294,6 +406,11 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
   final DateTime? startedAt;
   final int elapsedSeconds;
   final DateTime createdAt;
+  final String? remoteId;
+  final int version;
+  final String syncStatus;
+  final DateTime? updatedAt;
+  final DateTime? deletedAt;
   const ActivityEntry({
     required this.id,
     required this.name,
@@ -304,6 +421,11 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     this.startedAt,
     required this.elapsedSeconds,
     required this.createdAt,
+    this.remoteId,
+    required this.version,
+    required this.syncStatus,
+    this.updatedAt,
+    this.deletedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -321,6 +443,17 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     }
     map['elapsed_seconds'] = Variable<int>(elapsedSeconds);
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || remoteId != null) {
+      map['remote_id'] = Variable<String>(remoteId);
+    }
+    map['version'] = Variable<int>(version);
+    map['sync_status'] = Variable<String>(syncStatus);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
     return map;
   }
 
@@ -339,6 +472,17 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           : Value(startedAt),
       elapsedSeconds: Value(elapsedSeconds),
       createdAt: Value(createdAt),
+      remoteId: remoteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteId),
+      version: Value(version),
+      syncStatus: Value(syncStatus),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
     );
   }
 
@@ -359,6 +503,11 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
       startedAt: serializer.fromJson<DateTime?>(json['startedAt']),
       elapsedSeconds: serializer.fromJson<int>(json['elapsedSeconds']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      remoteId: serializer.fromJson<String?>(json['remoteId']),
+      version: serializer.fromJson<int>(json['version']),
+      syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
     );
   }
   @override
@@ -374,6 +523,11 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
       'startedAt': serializer.toJson<DateTime?>(startedAt),
       'elapsedSeconds': serializer.toJson<int>(elapsedSeconds),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'remoteId': serializer.toJson<String?>(remoteId),
+      'version': serializer.toJson<int>(version),
+      'syncStatus': serializer.toJson<String>(syncStatus),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
     };
   }
 
@@ -387,6 +541,11 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     Value<DateTime?> startedAt = const Value.absent(),
     int? elapsedSeconds,
     DateTime? createdAt,
+    Value<String?> remoteId = const Value.absent(),
+    int? version,
+    String? syncStatus,
+    Value<DateTime?> updatedAt = const Value.absent(),
+    Value<DateTime?> deletedAt = const Value.absent(),
   }) => ActivityEntry(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -399,6 +558,11 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     startedAt: startedAt.present ? startedAt.value : this.startedAt,
     elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
     createdAt: createdAt ?? this.createdAt,
+    remoteId: remoteId.present ? remoteId.value : this.remoteId,
+    version: version ?? this.version,
+    syncStatus: syncStatus ?? this.syncStatus,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
   );
   ActivityEntry copyWithCompanion(ActivitiesCompanion data) {
     return ActivityEntry(
@@ -417,6 +581,13 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           ? data.elapsedSeconds.value
           : this.elapsedSeconds,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      remoteId: data.remoteId.present ? data.remoteId.value : this.remoteId,
+      version: data.version.present ? data.version.value : this.version,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
     );
   }
 
@@ -431,7 +602,12 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           ..write('actualDurationMinutes: $actualDurationMinutes, ')
           ..write('startedAt: $startedAt, ')
           ..write('elapsedSeconds: $elapsedSeconds, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('remoteId: $remoteId, ')
+          ..write('version: $version, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
           ..write(')'))
         .toString();
   }
@@ -447,6 +623,11 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     startedAt,
     elapsedSeconds,
     createdAt,
+    remoteId,
+    version,
+    syncStatus,
+    updatedAt,
+    deletedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -460,7 +641,12 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           other.actualDurationMinutes == this.actualDurationMinutes &&
           other.startedAt == this.startedAt &&
           other.elapsedSeconds == this.elapsedSeconds &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.remoteId == this.remoteId &&
+          other.version == this.version &&
+          other.syncStatus == this.syncStatus &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt);
 }
 
 class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
@@ -473,6 +659,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
   final Value<DateTime?> startedAt;
   final Value<int> elapsedSeconds;
   final Value<DateTime> createdAt;
+  final Value<String?> remoteId;
+  final Value<int> version;
+  final Value<String> syncStatus;
+  final Value<DateTime?> updatedAt;
+  final Value<DateTime?> deletedAt;
   final Value<int> rowid;
   const ActivitiesCompanion({
     this.id = const Value.absent(),
@@ -484,6 +675,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     this.startedAt = const Value.absent(),
     this.elapsedSeconds = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.remoteId = const Value.absent(),
+    this.version = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ActivitiesCompanion.insert({
@@ -496,6 +692,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     this.startedAt = const Value.absent(),
     this.elapsedSeconds = const Value.absent(),
     required DateTime createdAt,
+    this.remoteId = const Value.absent(),
+    this.version = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -511,6 +712,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     Expression<DateTime>? startedAt,
     Expression<int>? elapsedSeconds,
     Expression<DateTime>? createdAt,
+    Expression<String>? remoteId,
+    Expression<int>? version,
+    Expression<String>? syncStatus,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -524,6 +730,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
       if (startedAt != null) 'started_at': startedAt,
       if (elapsedSeconds != null) 'elapsed_seconds': elapsedSeconds,
       if (createdAt != null) 'created_at': createdAt,
+      if (remoteId != null) 'remote_id': remoteId,
+      if (version != null) 'version': version,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -538,6 +749,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     Value<DateTime?>? startedAt,
     Value<int>? elapsedSeconds,
     Value<DateTime>? createdAt,
+    Value<String?>? remoteId,
+    Value<int>? version,
+    Value<String>? syncStatus,
+    Value<DateTime?>? updatedAt,
+    Value<DateTime?>? deletedAt,
     Value<int>? rowid,
   }) {
     return ActivitiesCompanion(
@@ -551,6 +767,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
       startedAt: startedAt ?? this.startedAt,
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       createdAt: createdAt ?? this.createdAt,
+      remoteId: remoteId ?? this.remoteId,
+      version: version ?? this.version,
+      syncStatus: syncStatus ?? this.syncStatus,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -587,6 +808,21 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (remoteId.present) {
+      map['remote_id'] = Variable<String>(remoteId.value);
+    }
+    if (version.present) {
+      map['version'] = Variable<int>(version.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(syncStatus.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -605,6 +841,11 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
           ..write('startedAt: $startedAt, ')
           ..write('elapsedSeconds: $elapsedSeconds, ')
           ..write('createdAt: $createdAt, ')
+          ..write('remoteId: $remoteId, ')
+          ..write('version: $version, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -844,6 +1085,11 @@ typedef $$ActivitiesTableCreateCompanionBuilder =
       Value<DateTime?> startedAt,
       Value<int> elapsedSeconds,
       required DateTime createdAt,
+      Value<String?> remoteId,
+      Value<int> version,
+      Value<String> syncStatus,
+      Value<DateTime?> updatedAt,
+      Value<DateTime?> deletedAt,
       Value<int> rowid,
     });
 typedef $$ActivitiesTableUpdateCompanionBuilder =
@@ -857,6 +1103,11 @@ typedef $$ActivitiesTableUpdateCompanionBuilder =
       Value<DateTime?> startedAt,
       Value<int> elapsedSeconds,
       Value<DateTime> createdAt,
+      Value<String?> remoteId,
+      Value<int> version,
+      Value<String> syncStatus,
+      Value<DateTime?> updatedAt,
+      Value<DateTime?> deletedAt,
       Value<int> rowid,
     });
 
@@ -911,6 +1162,31 @@ class $$ActivitiesTableFilterComposer
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get remoteId => $composableBuilder(
+    column: $table.remoteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -968,6 +1244,31 @@ class $$ActivitiesTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get remoteId => $composableBuilder(
+    column: $table.remoteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ActivitiesTableAnnotationComposer
@@ -1011,6 +1312,23 @@ class $$ActivitiesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get remoteId =>
+      $composableBuilder(column: $table.remoteId, builder: (column) => column);
+
+  GeneratedColumn<int> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
+
+  GeneratedColumn<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
 }
 
 class $$ActivitiesTableTableManager
@@ -1053,6 +1371,11 @@ class $$ActivitiesTableTableManager
                 Value<DateTime?> startedAt = const Value.absent(),
                 Value<int> elapsedSeconds = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<String?> remoteId = const Value.absent(),
+                Value<int> version = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ActivitiesCompanion(
                 id: id,
@@ -1064,6 +1387,11 @@ class $$ActivitiesTableTableManager
                 startedAt: startedAt,
                 elapsedSeconds: elapsedSeconds,
                 createdAt: createdAt,
+                remoteId: remoteId,
+                version: version,
+                syncStatus: syncStatus,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -1077,6 +1405,11 @@ class $$ActivitiesTableTableManager
                 Value<DateTime?> startedAt = const Value.absent(),
                 Value<int> elapsedSeconds = const Value.absent(),
                 required DateTime createdAt,
+                Value<String?> remoteId = const Value.absent(),
+                Value<int> version = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ActivitiesCompanion.insert(
                 id: id,
@@ -1088,6 +1421,11 @@ class $$ActivitiesTableTableManager
                 startedAt: startedAt,
                 elapsedSeconds: elapsedSeconds,
                 createdAt: createdAt,
+                remoteId: remoteId,
+                version: version,
+                syncStatus: syncStatus,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -30,7 +30,7 @@
   - [x] **M1.4 — Timer Aktivitas, Filter, & Pengaturan Dasar**
   - [ ] **M1.5 — Konfigurasi Rilis & Kualitas Produksi**
 - [ ] **Fase 2 — Cloud Sync, Notifikasi & Engagement**
-  - [ ] **M2.1 — Autentikasi & Skema Supabase (PostgreSQL + RLS)**
+  - [x] **M2.1 — Autentikasi & Skema Supabase (PostgreSQL + RLS)**
   - [ ] **M2.2 — Offline-First Sync Engine**
   - [ ] **M2.3 — Notifikasi Pintar, Streak & Analytics Dashboard**
 - [ ] **Fase 3 — Inovasi AI & Penjadwalan Adaptif**
@@ -109,18 +109,18 @@
 ## Fase 2: Cloud Sync, Notifikasi & Engagement
 
 ### M2.1 — Autentikasi & Skema Supabase (PostgreSQL + RLS)
-- [ ] **2.1.1** Setup proyek Supabase (gratis), buat tabel `activities` dan `user_profiles` di PostgreSQL.
-- [ ] **2.1.2** Aktifkan Row Level Security (RLS) policy (`auth.uid() = user_id`) pada seluruh tabel.
-- [ ] **2.1.3** Integrasikan `supabase_flutter` via `--dart-define` / `.env` aman (jangan commit kredensial).
-- [ ] **2.1.4** Bangun halaman Login/Register + Guard `GoRouter` (mode offline/guest tetap didukung).
-- [ ] **Verifikasi M2.1:** Auth flow & RLS teruji (user A tidak bisa akses data user B).
+- [x] **2.1.1** Setup proyek Supabase (gratis), buat tabel `activities` dan `user_profiles` di PostgreSQL.
+- [x] **2.1.2** Aktifkan Row Level Security (RLS) policy (`auth.uid() = user_id`) pada seluruh tabel (termasuk explicit `GRANT` untuk `authenticated` & `REVOKE` dari `anon`).
+- [x] **2.1.3** Integrasikan `supabase_flutter` via `--dart-define` / `.env` aman (jangan commit kredensial).
+- [x] **2.1.4** Bangun halaman Login/Register + Guard `GoRouter` (mode offline/guest tetap didukung).
+- [x] **Verifikasi M2.1:** Auth flow & RLS teruji (user A tidak bisa akses data user B; unit/widget test 49/49 lulus).
 
 ### M2.2 — Offline-First Sync Engine
-- [ ] **2.2.1** Tambahkan kolom sinkronisasi di Drift (`remoteId`, `version`, `syncStatus`, `updatedAt`, `deletedAt` soft delete).
-- [ ] **2.2.2** Implementasikan `SyncService` (push perubahan lokal pending -> pull delta dari Supabase berdasarkan `updatedAt`).
-- [ ] **2.2.3** Tangani resolusi konflik deterministik (Last-Write-Wins berbasis UTC server + `version`) dan retry saat offline.
-- [ ] **2.2.4** Tulis unit test untuk skenario offline create, edit konflik, dan soft delete sync.
-- [ ] **Verifikasi M2.2:** Jalankan `flutter analyze`, `flutter test`, dan uji sinkronisasi antar 2 emulator/perangkat.
+- [x] **2.2.1** Tambahkan kolom sinkronisasi di Drift (`remoteId`, `version`, `syncStatus`, `updatedAt`, `deletedAt` soft delete). *(Migrasi Drift v2→v3, soft delete di `DriftActivityRepository`, hard delete untuk item `pendingCreate`)*
+- [x] **2.2.2** Implementasikan `SyncService` (push perubahan lokal pending -> pull delta dari Supabase berdasarkan `updatedAt`). *(Termasuk `SupabaseActivityDataSource`, cursor per user, UI tombol Sinkron di Settings)*
+- [x] **2.2.3** Tangani resolusi konflik deterministik (Last-Write-Wins berbasis UTC server + `version`) dan retry saat offline. *(`resolveSyncConflict` + retry exponential backoff)*
+- [x] **2.2.4** Tulis unit test untuk skenario offline create, edit konflik, dan soft delete sync. *(Termasuk migrasi v2→v3, retry, isolasi cursor per user)*
+- [ ] **Verifikasi M2.2:** Jalankan `flutter analyze` (`No issues found!`), `flutter test` (61/61 lulus), dan uji sinkronisasi antar 2 emulator/perangkat *(menunggu uji live 2 perangkat dengan Supabase)*.
 
 ### M2.3 — Notifikasi Pintar, Streak & Analytics Dashboard
 - [ ] **2.3.1** Integrasikan `flutter_local_notifications` untuk pengingat jadwal aktivitas + aksi cepat (*Selesai* / *Tunda*).

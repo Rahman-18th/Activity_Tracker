@@ -42,6 +42,7 @@ dependencies:
   sqlite3_flutter_libs: ^0.6.0+eol
   path_provider: ^2.1.7
   path: ^1.9.1
+  supabase_flutter: ^2.18.6
 
 dev_dependencies:
   flutter_test:

@@ -20,6 +20,11 @@ class Activities extends Table {
   DateTimeColumn get startedAt => dateTime().nullable()();
   IntColumn get elapsedSeconds => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
+  TextColumn get remoteId => text().nullable()();
+  IntColumn get version => integer().withDefault(const Constant(1))();
+  TextColumn get syncStatus => text().withDefault(const Constant('synced'))();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -39,6 +44,7 @@ class ActivityDao extends DatabaseAccessor<AppDatabase> with _$ActivityDaoMixin 
 
   SimpleSelectStatement<$ActivitiesTable, ActivityEntry> _orderedActivities() {
     return select(activities)
+      ..where((tbl) => tbl.deletedAt.isNull())
       ..orderBy([(tbl) => OrderingTerm.asc(tbl.createdAt)]);
   }
 
@@ -46,6 +52,18 @@ class ActivityDao extends DatabaseAccessor<AppDatabase> with _$ActivityDaoMixin 
 
   Stream<List<ActivityEntry>> watchAllActivities() =>
       _orderedActivities().watch();
+
+  Future<ActivityEntry?> getActivityById(String id) {
+    return (select(activities)..where((tbl) => tbl.id.equals(id)))
+        .getSingleOrNull();
+  }
+
+  Future<List<ActivityEntry>> getPendingSyncActivities() {
+    return (select(activities)
+          ..where((tbl) => tbl.syncStatus.isNotValue('synced'))
+          ..orderBy([(tbl) => OrderingTerm.asc(tbl.updatedAt)]))
+        .get();
+  }
 
   Future<int> insertActivity(ActivitiesCompanion activity) =>
       into(activities).insert(activity, mode: InsertMode.insertOrReplace);
@@ -90,7 +108,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -103,6 +121,16 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(activities, activities.elapsedSeconds);
             await customStatement(
               "UPDATE activities SET status = 'done' WHERE is_done = 1;",
+            );
+          }
+          if (from < 3) {
+            await m.addColumn(activities, activities.remoteId);
+            await m.addColumn(activities, activities.version);
+            await m.addColumn(activities, activities.syncStatus);
+            await m.addColumn(activities, activities.updatedAt);
+            await m.addColumn(activities, activities.deletedAt);
+            await customStatement(
+              'UPDATE activities SET updated_at = created_at WHERE updated_at IS NULL;',
             );
           }
         },

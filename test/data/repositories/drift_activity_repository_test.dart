@@ -108,4 +108,44 @@ void main() {
     final list = await repository.getActivities();
     expect(list, [replacement]);
   });
+
+  test('deleteActivity melakukan soft delete untuk data synced dan hard delete untuk pendingCreate',
+      () async {
+    final createdAt = DateTime(2026, 12, 25, 8, 0);
+    final syncedItem = Activity(
+      id: 'synced-del',
+      name: 'Sudah di Server',
+      durationMinutes: 30,
+      remoteId: 'remote-1',
+      version: 2,
+      syncStatus: SyncStatus.synced,
+      createdAt: createdAt,
+      updatedAt: DateTime.utc(2026, 12, 25, 1, 0),
+    );
+    final offlineItem = Activity(
+      id: 'offline-del',
+      name: 'Belum Pernah Sync',
+      durationMinutes: 15,
+      syncStatus: SyncStatus.pendingCreate,
+      createdAt: createdAt,
+      updatedAt: DateTime.utc(2026, 12, 25, 1, 0),
+    );
+
+    await repository.addActivity(syncedItem);
+    await repository.addActivity(offlineItem);
+
+    await repository.deleteActivity(syncedItem.id);
+    await repository.deleteActivity(offlineItem.id);
+
+    expect(await repository.getActivities(), isEmpty);
+
+    final tombstone = await repository.getActivityById(syncedItem.id);
+    expect(tombstone, isNotNull);
+    expect(tombstone!.syncStatus, SyncStatus.pendingDelete);
+    expect(tombstone.version, 3);
+    expect(tombstone.deletedAt, isNotNull);
+
+    final gone = await repository.getActivityById(offlineItem.id);
+    expect(gone, isNull);
+  });
 }
