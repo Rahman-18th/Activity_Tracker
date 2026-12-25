@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../presentation/features/activity/pages/activity_list_page.dart';
@@ -31,6 +31,48 @@ class _AuthRefreshNotifier extends ChangeNotifier {
   void refresh() => notifyListeners();
 }
 
+Page<void> _buildSmoothPage({
+  required LocalKey key,
+  required Widget child,
+  Offset beginOffset = const Offset(0.06, 0),
+  bool withScale = false,
+  Duration duration = const Duration(milliseconds: 240),
+}) {
+  return CustomTransitionPage<void>(
+    key: key,
+    child: child,
+    transitionDuration: duration,
+    reverseTransitionDuration: const Duration(milliseconds: 200),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        return child;
+      }
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      Widget result = FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: beginOffset,
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+      if (withScale) {
+        result = ScaleTransition(
+          scale: Tween<double>(begin: 0.97, end: 1.0).animate(curved),
+          child: result,
+        );
+      }
+      return result;
+    },
+  );
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = _AuthRefreshNotifier();
   ref.listen<AppAuthState>(authStateProvider, (previous, next) {
@@ -56,25 +98,47 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => const ActivityListPage(),
+        pageBuilder: (context, state) => _buildSmoothPage(
+          key: state.pageKey,
+          beginOffset: Offset.zero,
+          duration: const Duration(milliseconds: 220),
+          child: const ActivityListPage(),
+        ),
       ),
       GoRoute(
         path: '/auth',
-        builder: (context, state) => const AuthPage(),
+        pageBuilder: (context, state) => _buildSmoothPage(
+          key: state.pageKey,
+          beginOffset: Offset.zero,
+          duration: const Duration(milliseconds: 220),
+          child: const AuthPage(),
+        ),
       ),
       GoRoute(
         path: '/timer/:id',
-        builder: (context, state) => ActivityTimerPage(
-          activityId: state.pathParameters['id']!,
+        pageBuilder: (context, state) => _buildSmoothPage(
+          key: state.pageKey,
+          beginOffset: const Offset(0, 0.05),
+          withScale: true,
+          duration: const Duration(milliseconds: 260),
+          child: ActivityTimerPage(
+            activityId: state.pathParameters['id']!,
+          ),
         ),
       ),
       GoRoute(
         path: '/settings',
-        builder: (context, state) => const SettingsPage(),
+        pageBuilder: (context, state) => _buildSmoothPage(
+          key: state.pageKey,
+          child: const SettingsPage(),
+        ),
       ),
       GoRoute(
         path: '/analytics',
-        builder: (context, state) => const AnalyticsPage(),
+        pageBuilder: (context, state) => _buildSmoothPage(
+          key: state.pageKey,
+          child: const AnalyticsPage(),
+        ),
       ),
     ],
   );

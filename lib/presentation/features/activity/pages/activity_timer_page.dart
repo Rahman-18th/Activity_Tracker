@@ -6,6 +6,7 @@ import '../../../../domain/entities/activity.dart';
 import '../../../../domain/services/activity_timer.dart';
 import '../../notifications/providers/notification_notifier.dart';
 import '../providers/activity_notifier.dart';
+import '../widgets/animated_hourglass.dart';
 
 class ActivityTimerPage extends ConsumerStatefulWidget {
   final String activityId;
@@ -143,10 +144,16 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    activity.name,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    textAlign: TextAlign.center,
+                  Hero(
+                    tag: 'activity_title_${activity.id}',
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Text(
+                        activity.name,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Chip(
@@ -170,11 +177,25 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              AnimatedHourglass(
+                                key: const Key('timer_hourglass'),
+                                size: 54,
+                                color: ringColor,
+                                isRunning: isRunning,
+                                isPaused:
+                                    activity.status == ActivityStatus.paused,
+                                staticFill: (isRunning ||
+                                        activity.status ==
+                                            ActivityStatus.paused)
+                                    ? null
+                                    : progress,
+                              ),
+                              const SizedBox(height: 6),
                               Text(
                                 isOvertime ? 'Melewati Target' : 'Sisa Waktu',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 2),
                               Text(
                                 displayText,
                                 key: const Key('timer_display'),
@@ -210,7 +231,35 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
                         ),
                     ],
                   ),
-                  const SizedBox(height: 32),
+                  if (isRunning && !isOvertime) ...[
+                    const SizedBox(height: 12),
+                    Builder(
+                      builder: (context) {
+                        final endAt = now.add(remaining).toLocal();
+                        final hh = endAt.hour.toString().padLeft(2, '0');
+                        final mm = endAt.minute.toString().padLeft(2, '0');
+                        return Text(
+                          'Alarm selesai otomatis pukul $hh:$mm',
+                          key: const Key('auto_alarm_hint'),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                        );
+                      },
+                    ),
+                  ] else if (activity.status == ActivityStatus.paused) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Timer dijeda • alarm selesai dijeda',
+                      key: const Key('auto_alarm_hint'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
                   Wrap(
                     spacing: 12,
                     runSpacing: 12,

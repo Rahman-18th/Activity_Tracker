@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -8,7 +9,10 @@ import '../../../../core/utils/date_formatter.dart';
 import '../../../../domain/entities/activity.dart';
 import '../../../../domain/entities/activity_filter.dart';
 import '../../../../domain/services/activity_timer.dart';
+import '../../../../domain/services/energy_sync_service.dart';
+import '../../settings/providers/energy_profile_notifier.dart';
 import '../providers/activity_notifier.dart';
+import '../widgets/animated_hourglass.dart';
 
 enum _ActivityMenuAction { edit, delete }
 
@@ -170,6 +174,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
     BuildContext context, {
     Activity? activityToEdit,
   }) {
+    HapticFeedback.lightImpact();
     _wakeNavbar();
     showModalBottomSheet<void>(
       context: context,
@@ -179,15 +184,20 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
       builder: (_) {
         return _ActivityFormSheet(
           activityToEdit: activityToEdit,
-          onSave: (name, duration) async {
+          onSave: (name, duration, energyLevel) async {
             final notifier = ref.read(activityNotifierProvider.notifier);
             if (activityToEdit == null) {
-              return notifier.addActivity(name, duration);
+              return notifier.addActivity(
+                name,
+                duration,
+                energyLevel: energyLevel,
+              );
             }
             return notifier.updateActivity(
               activityToEdit.copyWith(
                 name: name,
                 durationMinutes: duration,
+                energyLevel: energyLevel,
               ),
             );
           },
@@ -253,8 +263,14 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
       } else {
         ok = await notifier.updateActivity(activity.copyWith(isDone: true));
       }
+      if (ok) {
+        HapticFeedback.mediumImpact();
+      }
     } else {
       ok = await notifier.updateActivity(activity.copyWith(isDone: false));
+      if (ok) {
+        HapticFeedback.selectionClick();
+      }
     }
 
     if (!ok && context.mounted) {
@@ -373,6 +389,11 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
   Widget build(BuildContext context) {
     final activitiesAsync = ref.watch(activityNotifierProvider);
     final selectedFilter = ref.watch(activityFilterProvider);
+    final energyProfile = ref.watch(energyProfileProvider).value ??
+        EnergyProfile.preset(EnergyProfileType.morningLark);
+    final smartReorderEnabled =
+        ref.watch(smartReorderEnabledProvider).value ?? false;
+    final currentEnergy = EnergySyncService.currentEnergyLevel(energyProfile);
     final theme = Theme.of(context);
     final brightness = theme.brightness;
     final pageContext = context;
@@ -486,18 +507,36 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                                           CrossAxisAlignment.baseline,
                                       textBaseline: TextBaseline.alphabetic,
                                       children: [
-                                        Text(
-                                          '${metrics.focusMinutes}',
-                                          key: const Key('hero_focus_minutes'),
-                                          style: theme.textTheme.displaySmall
-                                              ?.copyWith(
-                                            fontSize: 36,
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w800,
-                                            fontFamily: 'monospace',
-                                            letterSpacing: -1.2,
-                                            height: 1.05,
+                                        TweenAnimationBuilder<double>(
+                                          tween: Tween<double>(
+                                            end: metrics.focusMinutes
+                                                .toDouble(),
                                           ),
+                                          duration: MediaQuery
+                                                  .disableAnimationsOf(context)
+                                              ? Duration.zero
+                                              : const Duration(
+                                                  milliseconds: 420,
+                                                ),
+                                          curve: Curves.easeOutCubic,
+                                          builder: (context, value, _) {
+                                            return Text(
+                                              '${value.round()}',
+                                              key: const Key(
+                                                'hero_focus_minutes',
+                                              ),
+                                              style: theme
+                                                  .textTheme.displaySmall
+                                                  ?.copyWith(
+                                                fontSize: 36,
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w800,
+                                                fontFamily: 'monospace',
+                                                letterSpacing: -1.2,
+                                                height: 1.05,
+                                              ),
+                                            );
+                                          },
                                         ),
                                         const SizedBox(width: 6),
                                         Text(
@@ -531,15 +570,28 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                                             .withValues(alpha: 0.28),
                                       ),
                                     ),
-                                    child: Text(
-                                      '${metrics.percent}% selesai',
-                                      style:
-                                          theme.textTheme.labelMedium?.copyWith(
-                                        fontSize: 12,
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                        fontFamily: 'monospace',
+                                    child: TweenAnimationBuilder<double>(
+                                      tween: Tween<double>(
+                                        end: metrics.percent.toDouble(),
                                       ),
+                                      duration: MediaQuery.disableAnimationsOf(
+                                        context,
+                                      )
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 420),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (context, value, _) {
+                                        return Text(
+                                          '${value.round()}% selesai',
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                            fontSize: 12,
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontFamily: 'monospace',
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ),
                                   const SizedBox(height: 4),
@@ -586,7 +638,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                       child: Column(
                         children: [
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
                             child: _SegmentedFilterBar(
                               selectedFilter: selectedFilter,
                               onSelected: (filter) {
@@ -595,6 +647,73 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                                     .read(activityFilterProvider.notifier)
                                     .setFilter(filter);
                               },
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  currentEnergy == EnergyLevel.high
+                                      ? Icons.bolt_rounded
+                                      : (currentEnergy == EnergyLevel.low
+                                          ? Icons.bedtime_outlined
+                                          : Icons.balance_rounded),
+                                  size: 14,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    'Energi: ${currentEnergy.label} • ${energyProfile.type.label}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontSize: 11,
+                                      color:
+                                          theme.colorScheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  key: const Key('smart_reorder_toggle_chip'),
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    _wakeNavbar();
+                                    ref
+                                        .read(
+                                          smartReorderEnabledProvider.notifier,
+                                        )
+                                        .toggle();
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: smartReorderEnabled
+                                          ? theme.colorScheme.primary
+                                          : AppTheme.trackSurface(brightness),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      smartReorderEnabled
+                                          ? 'Smart Urut ✓'
+                                          : 'Smart Urut',
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: smartReorderEnabled
+                                            ? Colors.white
+                                            : theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           Expanded(
@@ -644,6 +763,12 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                                   final doneCount = group.activities
                                       .where((a) => a.isDone)
                                       .length;
+                                  final orderedItems = smartReorderEnabled
+                                      ? EnergySyncService.smartReorder(
+                                          group.activities,
+                                          energyProfile,
+                                        )
+                                      : group.activities;
                                   entries.add(
                                     _DateHeaderEntry(
                                       date: group.date,
@@ -651,7 +776,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                                       doneCount: doneCount,
                                     ),
                                   );
-                                  entries.addAll(group.activities);
+                                  entries.addAll(orderedItems);
                                 }
 
                                 return ListView.builder(
@@ -721,52 +846,60 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                                         activity.status ==
                                             ActivityStatus.cancelled;
 
-                                    return Dismissible(
-                                      key: Key(activity.id),
-                                      direction: DismissDirection.endToStart,
-                                      background: Container(
-                                        margin: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.red,
-                                          borderRadius:
-                                              BorderRadius.circular(16),
-                                        ),
-                                        alignment: Alignment.centerRight,
-                                        padding:
-                                            const EdgeInsets.only(right: 22),
-                                        child: const Icon(
-                                          Icons.delete,
-                                          color: Colors.white,
-                                        ),
+                                    return _StaggerEntrance(
+                                      key: ValueKey(
+                                        'stagger_${selectedFilter.name}_${activity.id}',
                                       ),
-                                      confirmDismiss: (direction) =>
-                                          _deleteActivity(
-                                        pageContext,
-                                        activity,
-                                      ),
-                                      child: _ActivityCard(
-                                        activity: activity,
-                                        onTap: isClosed
-                                            ? null
-                                            : () => context
-                                                .push('/timer/${activity.id}'),
-                                        onToggleDone: (value) => _toggleDone(
+                                      index: index,
+                                      child: Dismissible(
+                                        key: Key(activity.id),
+                                        direction: DismissDirection.endToStart,
+                                        background: Container(
+                                          margin: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.red,
+                                            borderRadius:
+                                                BorderRadius.circular(16),
+                                          ),
+                                          alignment: Alignment.centerRight,
+                                          padding:
+                                              const EdgeInsets.only(right: 22),
+                                          child: const Icon(
+                                            Icons.delete,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                        confirmDismiss: (direction) =>
+                                            _deleteActivity(
                                           pageContext,
                                           activity,
-                                          value,
                                         ),
-                                        onOpenTimer: () => context
-                                            .push('/timer/${activity.id}'),
-                                        onEdit: () => _showActivityForm(
-                                          pageContext,
-                                          activityToEdit: activity,
-                                        ),
-                                        onDelete: () => _deleteActivity(
-                                          pageContext,
-                                          activity,
+                                        child: _ActivityCard(
+                                          activity: activity,
+                                          onTap: isClosed
+                                              ? null
+                                              : () => context.push(
+                                                    '/timer/${activity.id}',
+                                                  ),
+                                          onToggleDone: (value) => _toggleDone(
+                                            pageContext,
+                                            activity,
+                                            value,
+                                          ),
+                                          onOpenTimer: () => context.push(
+                                            '/timer/${activity.id}',
+                                          ),
+                                          onEdit: () => _showActivityForm(
+                                            pageContext,
+                                            activityToEdit: activity,
+                                          ),
+                                          onDelete: () => _deleteActivity(
+                                            pageContext,
+                                            activity,
+                                          ),
                                         ),
                                       ),
                                     );
@@ -1060,7 +1193,45 @@ class _HeroStatCell extends StatelessWidget {
   }
 }
 
-/// Indikator progres bergaya dot-matrix (signature Ref 2)
+/// Wrapper animasi masuk bertahap (fade + slide naik ringan) tanpa package tambahan
+class _StaggerEntrance extends StatelessWidget {
+  final int index;
+  final Widget child;
+
+  const _StaggerEntrance({
+    super.key,
+    required this.index,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    final capped = index.clamp(0, 6);
+    final totalMs = 240 + capped * 45;
+    final delayFraction = (capped * 45) / totalMs;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: totalMs),
+      curve: Interval(delayFraction, 1.0, curve: Curves.easeOutCubic),
+      builder: (context, t, child) {
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * 14),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// Indikator progres bergaya dot-matrix (signature Ref 2) dengan transisi mulus
 class _DotMatrixBar extends StatelessWidget {
   final double progress;
   final Color activeColor;
@@ -1078,16 +1249,30 @@ class _DotMatrixBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final target = progress.clamp(0.0, 1.0);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 420);
+
     return SizedBox(
       height: dotRadius * 2 + 2,
       width: double.infinity,
-      child: CustomPaint(
-        painter: _DotMatrixBarPainter(
-          progress: progress.clamp(0.0, 1.0),
-          activeColor: activeColor,
-          inactiveColor: inactiveColor,
-          dotCount: dotCount,
-          dotRadius: dotRadius,
+      child: RepaintBoundary(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: target),
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          builder: (context, animatedProgress, _) {
+            return CustomPaint(
+              painter: _DotMatrixBarPainter(
+                progress: animatedProgress,
+                activeColor: activeColor,
+                inactiveColor: inactiveColor,
+                dotCount: dotCount,
+                dotRadius: dotRadius,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -1169,7 +1354,10 @@ class _SegmentedFilterBar extends StatelessWidget {
             child: GestureDetector(
               key: Key('filter_${filter.name}'),
               behavior: HitTestBehavior.opaque,
-              onTap: () => onSelected(filter),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onSelected(filter);
+              },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 170),
                 curve: Curves.easeOutCubic,
@@ -1215,6 +1403,7 @@ class _ActiveTimerBanner extends StatefulWidget {
 
 class _ActiveTimerBannerState extends State<_ActiveTimerBanner> {
   Timer? _ticker;
+  bool _pulseOn = false;
 
   @override
   void initState() {
@@ -1238,12 +1427,15 @@ class _ActiveTimerBannerState extends State<_ActiveTimerBanner> {
     if (widget.activity.status == ActivityStatus.inProgress) {
       _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) {
-          setState(() {});
+          setState(() {
+            _pulseOn = !_pulseOn;
+          });
         }
       });
     } else {
       _ticker?.cancel();
       _ticker = null;
+      _pulseOn = false;
     }
   }
 
@@ -1287,19 +1479,42 @@ class _ActiveTimerBannerState extends State<_ActiveTimerBanner> {
               children: [
                 Row(
                   children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: isDark ? 0.24 : 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        isRunning
-                            ? Icons.play_arrow_rounded
-                            : Icons.pause_rounded,
-                        size: 24,
-                        color: accent,
+                    AnimatedScale(
+                      scale: isRunning && _pulseOn ? 1.1 : 1.0,
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 360),
+                      curve: Curves.easeOutBack,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 360),
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: accent.withValues(
+                            alpha: isDark
+                                ? (_pulseOn ? 0.36 : 0.22)
+                                : (_pulseOn ? 0.22 : 0.13),
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: isRunning && _pulseOn
+                              ? [
+                                  BoxShadow(
+                                    color: accent.withValues(alpha: 0.36),
+                                    blurRadius: 12,
+                                    spreadRadius: 1,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Center(
+                          child: AnimatedHourglass(
+                            key: const Key('banner_hourglass'),
+                            size: 26,
+                            color: isRunning ? timeColor : accent,
+                            isRunning: isRunning,
+                            isPaused: !isRunning,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1446,8 +1661,12 @@ class _ActivityCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Transform.scale(
-                  scale: 1.08,
+                AnimatedScale(
+                  scale: isDone ? 1.14 : 1.05,
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutBack,
                   child: Checkbox(
                     value: isDone,
                     activeColor: AppTheme.doneAccent(brightness),
@@ -1458,19 +1677,25 @@ class _ActivityCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        activity.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontSize: 15.5,
-                          fontWeight:
-                              isDone ? FontWeight.w500 : FontWeight.w700,
-                          letterSpacing: -0.2,
-                          color: titleColor,
-                          decoration:
-                              isDone ? TextDecoration.lineThrough : null,
-                          decorationColor: colorScheme.onSurfaceVariant,
+                      Hero(
+                        tag: 'activity_title_${activity.id}',
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: Text(
+                            activity.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontSize: 15.5,
+                              fontWeight:
+                                  isDone ? FontWeight.w500 : FontWeight.w700,
+                              letterSpacing: -0.2,
+                              color: titleColor,
+                              decoration:
+                                  isDone ? TextDecoration.lineThrough : null,
+                              decorationColor: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -1515,6 +1740,19 @@ class _ActivityCard extends StatelessWidget {
                               foreground: colorScheme.onErrorContainer,
                               background: colorScheme.errorContainer,
                             ),
+                          if (activity.energyLevel != EnergyLevel.medium)
+                            _StatusBadge(
+                              label: 'Energi ${activity.energyLevel.label}',
+                              foreground:
+                                  activity.energyLevel == EnergyLevel.high
+                                      ? colorScheme.primary
+                                      : AppTheme.doneAccent(brightness),
+                              background:
+                                  (activity.energyLevel == EnergyLevel.high
+                                          ? colorScheme.primary
+                                          : AppTheme.doneAccent(brightness))
+                                      .withValues(alpha: isDark ? 0.2 : 0.11),
+                            ),
                           if (activity.actualDurationMinutes != null)
                             Text(
                               'Aktual: ${activity.actualDurationMinutes} mnt',
@@ -1543,18 +1781,59 @@ class _ActivityCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  key: Key('timer_${activity.id}'),
-                  icon: Icon(
-                    isRunning ? Icons.timer : Icons.timer_outlined,
-                    size: 23,
-                    color: (isRunning || isPaused)
-                        ? accent
-                        : colorScheme.onSurfaceVariant,
+                if (isRunning || isPaused)
+                  Container(
+                    margin: const EdgeInsets.only(left: 4),
+                    padding: const EdgeInsets.only(left: 7),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: isDark ? 0.22 : 0.11),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GestureDetector(
+                          onTap: onOpenTimer,
+                          child: AnimatedHourglass(
+                            key: Key('card_hourglass_${activity.id}'),
+                            size: 21,
+                            color: accent,
+                            isRunning: isRunning,
+                            isPaused: isPaused,
+                          ),
+                        ),
+                        IconButton(
+                          key: Key('timer_${activity.id}'),
+                          icon: Icon(
+                            isRunning ? Icons.timer : Icons.timer_outlined,
+                            size: 22,
+                            color: accent,
+                          ),
+                          tooltip: 'Timer',
+                          constraints: const BoxConstraints(
+                            minWidth: 38,
+                            minHeight: 38,
+                          ),
+                          padding: const EdgeInsets.all(6),
+                          onPressed: onOpenTimer,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  IconButton(
+                    key: Key('timer_${activity.id}'),
+                    icon: Icon(
+                      Icons.timer_outlined,
+                      size: 23,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    tooltip: 'Timer',
+                    onPressed: onOpenTimer,
                   ),
-                  tooltip: 'Timer',
-                  onPressed: onOpenTimer,
-                ),
                 PopupMenuButton<_ActivityMenuAction>(
                   key: Key('menu_${activity.id}'),
                   tooltip: 'Aksi lainnya',
@@ -1984,7 +2263,11 @@ class _EmptyStateView extends StatelessWidget {
 
 class _ActivityFormSheet extends StatefulWidget {
   final Activity? activityToEdit;
-  final Future<bool> Function(String name, int durationMinutes) onSave;
+  final Future<bool> Function(
+    String name,
+    int durationMinutes,
+    EnergyLevel energyLevel,
+  ) onSave;
 
   const _ActivityFormSheet({
     required this.activityToEdit,
@@ -2000,6 +2283,7 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
   final _sheetMessengerKey = GlobalKey<ScaffoldMessengerState>();
   late final TextEditingController _nameController;
   late final TextEditingController _durationController;
+  late EnergyLevel _energyLevel;
   bool _isSaving = false;
 
   @override
@@ -2012,6 +2296,7 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
     _durationController = TextEditingController(
       text: initialDuration > 0 ? initialDuration.toString() : '',
     );
+    _energyLevel = widget.activityToEdit?.energyLevel ?? EnergyLevel.medium;
   }
 
   @override
@@ -2031,6 +2316,7 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
     final ok = await widget.onSave(
       _nameController.text.trim(),
       int.parse(_durationController.text.trim()),
+      _energyLevel,
     );
     if (!mounted) {
       return;
@@ -2234,6 +2520,7 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
                                           borderRadius:
                                               BorderRadius.circular(14),
                                           onTap: () {
+                                            HapticFeedback.selectionClick();
                                             setState(() {
                                               _durationController.text =
                                                   preset.minutes.toString();
@@ -2349,6 +2636,88 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
                                         }
                                         return null;
                                       },
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'Tingkat Energi',
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Row(
+                                      children: EnergyLevel.values.map((level) {
+                                        final selected = _energyLevel == level;
+                                        return Expanded(
+                                          child: Padding(
+                                            padding: EdgeInsets.only(
+                                              right: level == EnergyLevel.high
+                                                  ? 0
+                                                  : 8,
+                                            ),
+                                            child: InkWell(
+                                              key: Key(
+                                                'energy_${level.name}',
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                setState(() {
+                                                  _energyLevel = level;
+                                                });
+                                              },
+                                              child: AnimatedContainer(
+                                                duration: const Duration(
+                                                  milliseconds: 140,
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  vertical: 7,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: selected
+                                                      ? (isDark
+                                                          ? Colors.white
+                                                          : ink)
+                                                      : AppTheme.canvasSurface(
+                                                          brightness,
+                                                        ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: selected
+                                                        ? (isDark
+                                                            ? Colors.white
+                                                            : ink)
+                                                        : AppTheme.cardBorder(
+                                                            brightness,
+                                                          ),
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  level.label,
+                                                  textAlign: TextAlign.center,
+                                                  style: theme
+                                                      .textTheme.labelSmall
+                                                      ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: selected
+                                                        ? (isDark
+                                                            ? const Color(
+                                                                0xFF0A0B0F,
+                                                              )
+                                                            : Colors.white)
+                                                        : ink,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }).toList(),
                                     ),
                                   ],
                                 ),

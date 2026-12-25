@@ -26,6 +26,7 @@ class SupabaseActivityDataSource implements RemoteActivityDataSource {
       'elapsed_seconds': activity.elapsedSeconds,
       'version': activity.version,
       'created_at': activity.createdAt.toUtc().toIso8601String(),
+      'energy_level': activity.energyLevel.name,
       'updated_at': activity.updatedAt.toUtc().toIso8601String(),
       'deleted_at': activity.deletedAt?.toUtc().toIso8601String(),
     };
@@ -57,6 +58,7 @@ class SupabaseActivityDataSource implements RemoteActivityDataSource {
           startedAtRaw != null ? DateTime.parse(startedAtRaw).toLocal() : null,
       elapsedSeconds: (row['elapsed_seconds'] as int?) ?? 0,
       createdAt: parsedCreatedAt,
+      energyLevel: EnergyLevel.fromNameOrFallback(row['energy_level'] as String?),
       remoteId: row['remote_id'] as String?,
       version: (row['version'] as int?) ?? 1,
       syncStatus: SyncStatus.synced,

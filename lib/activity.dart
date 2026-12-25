@@ -1,3 +1,42 @@
+enum EnergyLevel {
+  low,
+  medium,
+  high;
+
+  String get label {
+    switch (this) {
+      case EnergyLevel.low:
+        return 'Rendah';
+      case EnergyLevel.medium:
+        return 'Sedang';
+      case EnergyLevel.high:
+        return 'Tinggi';
+    }
+  }
+
+  int get rank {
+    switch (this) {
+      case EnergyLevel.low:
+        return 1;
+      case EnergyLevel.medium:
+        return 2;
+      case EnergyLevel.high:
+        return 3;
+    }
+  }
+
+  static EnergyLevel fromNameOrFallback(String? value) {
+    if (value != null) {
+      for (final level in EnergyLevel.values) {
+        if (level.name == value) {
+          return level;
+        }
+      }
+    }
+    return EnergyLevel.medium;
+  }
+}
+
 enum ActivityStatus {
   planned,
   inProgress,
@@ -74,6 +113,7 @@ class Activity {
   final DateTime? startedAt;
   final int elapsedSeconds;
   final DateTime createdAt;
+  final EnergyLevel energyLevel;
   final String? remoteId;
   final int version;
   final SyncStatus syncStatus;
@@ -100,6 +140,7 @@ class Activity {
     this.startedAt,
     this.elapsedSeconds = 0,
     DateTime? createdAt,
+    this.energyLevel = EnergyLevel.medium,
     this.remoteId,
     this.version = 1,
     this.syncStatus = SyncStatus.synced,
@@ -164,6 +205,7 @@ class Activity {
     bool clearStartedAt = false,
     int? elapsedSeconds,
     DateTime? createdAt,
+    EnergyLevel? energyLevel,
     String? remoteId,
     bool clearRemoteId = false,
     int? version,
@@ -198,6 +240,7 @@ class Activity {
       startedAt: clearStartedAt ? null : (startedAt ?? this.startedAt),
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       createdAt: createdAt ?? this.createdAt,
+      energyLevel: energyLevel ?? this.energyLevel,
       remoteId: clearRemoteId ? null : (remoteId ?? this.remoteId),
       version: version ?? this.version,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -217,6 +260,7 @@ class Activity {
       'startedAt': startedAt?.toIso8601String(),
       'elapsedSeconds': elapsedSeconds,
       'createdAt': createdAt.toIso8601String(),
+      'energyLevel': energyLevel.name,
       'remoteId': remoteId,
       'version': version,
       'syncStatus': syncStatus.name,
@@ -235,6 +279,7 @@ class Activity {
     final startedAtRaw = json['startedAt'];
     final elapsedRaw = json['elapsedSeconds'];
     final createdAtRaw = json['createdAt'];
+    final energyLevelRaw = json['energyLevel'];
     final remoteIdRaw = json['remoteId'];
     final versionRaw = json['version'];
     final syncStatusRaw = json['syncStatus'];
@@ -270,6 +315,9 @@ class Activity {
     }
     if (createdAtRaw is! String) {
       throw const FormatException('Field "createdAt" aktivitas tidak valid.');
+    }
+    if (energyLevelRaw != null && energyLevelRaw is! String) {
+      throw const FormatException('Field "energyLevel" aktivitas tidak valid.');
     }
     if (remoteIdRaw != null && remoteIdRaw is! String) {
       throw const FormatException('Field "remoteId" aktivitas tidak valid.');
@@ -340,6 +388,7 @@ class Activity {
         startedAt: parsedStartedAt,
         elapsedSeconds: (elapsedRaw as int?) ?? 0,
         createdAt: parsedCreatedAt,
+        energyLevel: EnergyLevel.fromNameOrFallback(energyLevelRaw as String?),
         remoteId: remoteIdRaw as String?,
         version: (versionRaw as int?) ?? 1,
         syncStatus: SyncStatus.fromNameOrFallback(syncStatusRaw as String?),
@@ -364,6 +413,7 @@ class Activity {
           startedAt == other.startedAt &&
           elapsedSeconds == other.elapsedSeconds &&
           createdAt == other.createdAt &&
+          energyLevel == other.energyLevel &&
           remoteId == other.remoteId &&
           version == other.version &&
           syncStatus == other.syncStatus &&
@@ -380,6 +430,7 @@ class Activity {
         startedAt,
         elapsedSeconds,
         createdAt,
+        energyLevel,
         remoteId,
         version,
         syncStatus,

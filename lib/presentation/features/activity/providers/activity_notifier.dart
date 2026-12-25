@@ -5,6 +5,7 @@ import '../../../../domain/entities/activity.dart';
 import '../../../../domain/entities/activity_filter.dart';
 import '../../../../domain/repositories/activity_repository.dart';
 import '../../../../domain/services/activity_timer.dart';
+import '../../notifications/providers/notification_notifier.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
@@ -69,11 +70,16 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
     }
   }
 
-  Future<bool> addActivity(String name, int durationMinutes) async {
+  Future<bool> addActivity(
+    String name,
+    int durationMinutes, {
+    EnergyLevel energyLevel = EnergyLevel.medium,
+  }) async {
     final nowUtc = truncateToUtcSeconds(DateTime.now());
     final newActivity = Activity(
       name: name,
       durationMinutes: durationMinutes,
+      energyLevel: energyLevel,
       syncStatus: SyncStatus.pendingCreate,
       version: 1,
       updatedAt: nowUtc,
@@ -109,7 +115,44 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
     });
   }
 
-  Future<bool> updateActivity(Activity activity) async {
+  Future<void> _syncTimerEndAlarm(
+    Activity activity, {
+    DateTime? now,
+    bool requestPermission = false,
+  }) async {
+    try {
+      final service = ref.read(notificationServiceProvider);
+      if (activity.status == ActivityStatus.inProgress) {
+        final current = now ?? DateTime.now();
+        final remaining =
+            ActivityTimerLogic.remaining(activity, now: current);
+        if (remaining <= Duration.zero) {
+          await service.cancelTimerEndNotification(activity.id);
+          return;
+        }
+        if (requestPermission) {
+          final granted = await service.requestPermissions();
+          if (!granted) {
+            return;
+          }
+        }
+        await service.scheduleTimerEndNotification(
+          activity: activity,
+          endAt: current.add(remaining),
+        );
+      } else {
+        await service.cancelTimerEndNotification(activity.id);
+      }
+    } catch (_) {
+      // Operasi timer tetap berjalan meski notifikasi gagal/ditolak OS.
+    }
+  }
+
+  Future<bool> updateActivity(
+    Activity activity, {
+    DateTime? now,
+    bool requestNotificationPermission = false,
+  }) async {
     final nowUtc = truncateToUtcSeconds(DateTime.now());
     final nextSyncStatus = activity.syncStatus == SyncStatus.pendingCreate
         ? SyncStatus.pendingCreate
@@ -119,36 +162,56 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
       syncStatus: nextSyncStatus,
       updatedAt: nowUtc,
     );
-    return _mutate((repo) => repo.updateActivity(updated));
+    final ok = await _mutate((repo) => repo.updateActivity(updated));
+    if (ok && ref.mounted) {
+      await _syncTimerEndAlarm(
+        updated,
+        now: now,
+        requestPermission: requestNotificationPermission,
+      );
+    }
+    return ok;
   }
 
   Future<bool> deleteActivity(String id) async {
-    return _mutate((repo) => repo.deleteActivity(id));
+    final ok = await _mutate((repo) => repo.deleteActivity(id));
+    if (ok && ref.mounted) {
+      try {
+        final service = ref.read(notificationServiceProvider);
+        await service.cancelTimerEndNotification(id);
+        await service.cancelReminder(id);
+      } catch (_) {}
+    }
+    return ok;
   }
 
   Future<bool> startActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.start(activity, now: now);
-    return updateActivity(updated);
+    return updateActivity(
+      updated,
+      now: now,
+      requestNotificationPermission: true,
+    );
   }
 
   Future<bool> pauseActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.pause(activity, now: now);
-    return updateActivity(updated);
+    return updateActivity(updated, now: now);
   }
 
   Future<bool> resumeActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.resume(activity, now: now);
-    return updateActivity(updated);
+    return updateActivity(updated, now: now);
   }
 
   Future<bool> finishActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.finish(activity, now: now);
-    return updateActivity(updated);
+    return updateActivity(updated, now: now);
   }
 
   Future<bool> cancelActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.cancel(activity, now: now);
-    return updateActivity(updated);
+    return updateActivity(updated, now: now);
   }
 
   Future<bool> resetActivity(Activity activity) async {

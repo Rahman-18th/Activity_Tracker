@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../domain/entities/activity.dart';
 import '../../../../domain/services/activity_backup_service.dart';
+import '../../../../domain/services/energy_sync_service.dart';
 import '../../activity/providers/activity_notifier.dart';
 import '../../auth/providers/auth_notifier.dart';
 import '../../sync/providers/sync_notifier.dart';
+import '../providers/energy_profile_notifier.dart';
 import '../providers/settings_notifier.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -98,6 +101,10 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeModeAsync = ref.watch(themeModeProvider);
     final currentMode = themeModeAsync.value ?? ThemeMode.system;
+    final energyProfile = ref.watch(energyProfileProvider).value ??
+        EnergyProfile.preset(EnergyProfileType.morningLark);
+    final smartReorderEnabled =
+        ref.watch(smartReorderEnabledProvider).value ?? false;
     final authState = ref.watch(authStateProvider);
     final syncState = ref.watch(syncControllerProvider);
 
@@ -215,6 +222,104 @@ class SettingsPage extends ConsumerWidget {
             title: const Text('Impor JSON'),
             subtitle: const Text('Pulihkan aktivitas dari teks cadangan JSON'),
             onTap: () => _showImportDialog(context, ref),
+          ),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 16),
+          Text(
+            'Profil Energi',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            energyProfile.type.description,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<EnergyProfileType>(
+            key: const Key('energy_profile_selector'),
+            segments: const [
+              ButtonSegment<EnergyProfileType>(
+                value: EnergyProfileType.morningLark,
+                label: Text('Morning Lark'),
+              ),
+              ButtonSegment<EnergyProfileType>(
+                value: EnergyProfileType.nightOwl,
+                label: Text('Night Owl'),
+              ),
+              ButtonSegment<EnergyProfileType>(
+                value: EnergyProfileType.custom,
+                label: Text('Kustom'),
+              ),
+            ],
+            selected: {energyProfile.type},
+            onSelectionChanged: (selection) {
+              if (selection.isNotEmpty) {
+                ref
+                    .read(energyProfileProvider.notifier)
+                    .setProfileType(selection.first);
+              }
+            },
+          ),
+          if (energyProfile.type == EnergyProfileType.custom) ...[
+            const SizedBox(height: 12),
+            ...energyProfile.slots.map((slot) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${slot.label} (${slot.rangeLabel})',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    SegmentedButton<EnergyLevel>(
+                      key: Key('custom_slot_${slot.id}'),
+                      segments: const [
+                        ButtonSegment(
+                          value: EnergyLevel.low,
+                          label: Text('Rendah'),
+                        ),
+                        ButtonSegment(
+                          value: EnergyLevel.medium,
+                          label: Text('Sedang'),
+                        ),
+                        ButtonSegment(
+                          value: EnergyLevel.high,
+                          label: Text('Tinggi'),
+                        ),
+                      ],
+                      selected: {slot.energyLevel},
+                      onSelectionChanged: (selection) {
+                        if (selection.isNotEmpty) {
+                          ref
+                              .read(energyProfileProvider.notifier)
+                              .updateSlotEnergy(slot.id, selection.first);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+          const SizedBox(height: 8),
+          SwitchListTile(
+            key: const Key('smart_reorder_switch'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Smart Reorder Energi'),
+            subtitle: const Text(
+              'Urutkan otomatis aktivitas rencana agar cocok dengan energi saat ini',
+            ),
+            value: smartReorderEnabled,
+            onChanged: (value) {
+              ref
+                  .read(smartReorderEnabledProvider.notifier)
+                  .setEnabled(value);
+            },
           ),
         ],
       ),

@@ -10,6 +10,10 @@ class LocalNotificationService implements NotificationService {
   static const String channelName = 'Pengingat Aktivitas';
   static const String channelDescription =
       'Notifikasi jadwal aktivitas dengan aksi cepat Selesai dan Tunda.';
+  static const String timerEndChannelId = 'activity_timer_end';
+  static const String timerEndChannelName = 'Timer Selesai';
+  static const String timerEndChannelDescription =
+      'Notifikasi otomatis saat durasi timer aktivitas berakhir.';
   static const String iosCategoryId = 'activity_reminder';
 
   final FlutterLocalNotificationsPlugin _plugin;
@@ -92,7 +96,16 @@ class LocalNotificationService implements NotificationService {
       if (defaultTargetPlatform == TargetPlatform.android) {
         final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
-        return (await androidPlugin?.requestNotificationsPermission()) ?? false;
+        final granted =
+            (await androidPlugin?.requestNotificationsPermission()) ?? false;
+        if (granted && androidPlugin != null) {
+          final canExact =
+              (await androidPlugin.canScheduleExactNotifications()) ?? true;
+          if (!canExact) {
+            await androidPlugin.requestExactAlarmsPermission();
+          }
+        }
+        return granted;
       }
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         final iosPlugin = _plugin.resolvePlatformSpecificImplementation<
@@ -110,14 +123,35 @@ class LocalNotificationService implements NotificationService {
     }
   }
 
-  NotificationDetails _buildDetails() {
-    const androidDetails = AndroidNotificationDetails(
+  Future<AndroidScheduleMode> _resolveScheduleMode() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return AndroidScheduleMode.exactAllowWhileIdle;
+    }
+    try {
+      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final canExact =
+          (await androidPlugin?.canScheduleExactNotifications()) ?? false;
+      return canExact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
+    } catch (_) {
+      return AndroidScheduleMode.inexactAllowWhileIdle;
+    }
+  }
+
+  NotificationDetails _buildDetails({
+    required String channelId,
+    required String channelName,
+    required String channelDescription,
+  }) {
+    final androidDetails = AndroidNotificationDetails(
       channelId,
       channelName,
       channelDescription: channelDescription,
       importance: Importance.high,
       priority: Priority.high,
-      actions: [
+      actions: const [
         AndroidNotificationAction(
           'complete',
           'Selesai',
@@ -135,11 +169,46 @@ class LocalNotificationService implements NotificationService {
       categoryIdentifier: iosCategoryId,
     );
 
-    return const NotificationDetails(
+    return NotificationDetails(
       android: androidDetails,
       iOS: darwinDetails,
       macOS: darwinDetails,
     );
+  }
+
+  Future<void> _zonedScheduleWithFallback({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required NotificationDetails details,
+    required String payload,
+  }) async {
+    final scheduleMode = await _resolveScheduleMode();
+    final tzDate = tz.TZDateTime.from(scheduledAt, tz.local);
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: tzDate,
+        notificationDetails: details,
+        androidScheduleMode: scheduleMode,
+        payload: payload,
+      );
+    } catch (_) {
+      if (scheduleMode == AndroidScheduleMode.exactAllowWhileIdle) {
+        await _plugin.zonedSchedule(
+          id: id,
+          title: title,
+          body: body,
+          scheduledDate: tzDate,
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: payload,
+        );
+      }
+    }
   }
 
   @override
@@ -158,13 +227,16 @@ class LocalNotificationService implements NotificationService {
         ? scheduledAt
         : DateTime.now().add(const Duration(seconds: 5));
 
-    await _plugin.zonedSchedule(
+    await _zonedScheduleWithFallback(
       id: notificationIdForActivity(activity.id),
       title: 'Waktunya: ${activity.name}',
       body: 'Target durasi ${activity.durationMinutes} menit.',
-      scheduledDate: tz.TZDateTime.from(safeTime, tz.local),
-      notificationDetails: _buildDetails(),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      scheduledAt: safeTime,
+      details: _buildDetails(
+        channelId: channelId,
+        channelName: channelName,
+        channelDescription: channelDescription,
+      ),
       payload: activity.id,
     );
   }
@@ -175,5 +247,43 @@ class LocalNotificationService implements NotificationService {
       return;
     }
     await _plugin.cancel(id: notificationIdForActivity(activityId));
+  }
+
+  @override
+  Future<void> scheduleTimerEndNotification({
+    required Activity activity,
+    required DateTime endAt,
+  }) async {
+    if (!endAt.isAfter(DateTime.now())) {
+      await cancelTimerEndNotification(activity.id);
+      return;
+    }
+    if (!_isInitialized) {
+      await initialize(onAction: _onAction);
+    }
+    if (!_isInitialized) {
+      return;
+    }
+
+    await _zonedScheduleWithFallback(
+      id: timerEndNotificationIdForActivity(activity.id),
+      title: 'Waktu selesai: ${activity.name}',
+      body: 'Target durasi ${activity.durationMinutes} menit sudah tercapai.',
+      scheduledAt: endAt,
+      details: _buildDetails(
+        channelId: timerEndChannelId,
+        channelName: timerEndChannelName,
+        channelDescription: timerEndChannelDescription,
+      ),
+      payload: activity.id,
+    );
+  }
+
+  @override
+  Future<void> cancelTimerEndNotification(String activityId) async {
+    if (!_isInitialized) {
+      return;
+    }
+    await _plugin.cancel(id: timerEndNotificationIdForActivity(activityId));
   }
 }

@@ -34,7 +34,7 @@
   - [ ] **M2.2 — Offline-First Sync Engine**
   - [x] **M2.3 — Notifikasi Pintar, Streak & Analytics Dashboard**
 - [ ] **Fase 3 — Inovasi AI & Penjadwalan Adaptif**
-  - [ ] **M3.1 — Energy-Level Sync**
+  - [x] **M3.1 — Energy-Level Sync**
   - [ ] **M3.2 — Anti-Procrastination Shrinker (Misi Mikro 2 Menit)**
   - [ ] **M3.3 — Voice-First AI Input & AI Coach (via Edge Functions)**
 
@@ -133,10 +133,10 @@
 ## Fase 3: Inovasi AI & Penjadwalan Adaptif
 
 ### M3.1 — Energy-Level Sync
-- [ ] **3.1.1** Tambahkan pilihan profil kurva energi pengguna (Morning Lark / Night Owl / Custom) dan atribut `energyLevel` (`low`, `medium`, `high`) pada aktivitas.
-- [ ] **3.1.2** Implementasikan algoritma **Smart Reorder / Schedule Advisor** lokal yang mencocokkan `energyLevel` tugas dengan slot energi pengguna (tanpa butuh biaya AI API).
-- [ ] **3.1.3** Tulis unit test algoritma penjadwalan energi.
-- [ ] **Verifikasi M3.1:** `flutter analyze` dan `flutter test` lulus.
+- [x] **3.1.1** Tambahkan pilihan profil kurva energi pengguna (Morning Lark / Night Owl / Custom) dan atribut `energyLevel` (`low`, `medium`, `high`) pada aktivitas. *(Drift v3→v4 + migrasi SQL Supabase `0002_energy_level.sql` + UI di Pengaturan, Form Tambah/Edit, & Kartu Aktivitas)*
+- [x] **3.1.2** Implementasikan algoritma **Smart Reorder / Schedule Advisor** lokal yang mencocokkan `energyLevel` tugas dengan slot energi pengguna (tanpa butuh biaya AI API). *(Plus toggle `Smart Urut` langsung di beranda & Pengaturan)*
+- [x] **3.1.3** Tulis unit test algoritma penjadwalan energi. *(`energy_sync_service_test.dart` + test migrasi Drift v3→v4)*
+- [x] **Verifikasi M3.1:** `flutter analyze` (`No issues found!`) dan `flutter test` (86/86 lulus).
 
 ### M3.2 — Anti-Procrastination Shrinker (Misi Mikro 2 Menit)
 - [ ] **3.2.1** Tambahkan pelacakan `deferCount` setiap kali aktivitas ditunda/melewati jadwal.
