@@ -138,6 +138,18 @@ class $ActivitiesTable extends Activities
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _energyLevelMeta = const VerificationMeta(
+    'energyLevel',
+  );
+  @override
+  late final GeneratedColumn<String> energyLevel = GeneratedColumn<String>(
+    'energy_level',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('medium'),
+  );
   static const VerificationMeta _remoteIdMeta = const VerificationMeta(
     'remoteId',
   );
@@ -206,6 +218,7 @@ class $ActivitiesTable extends Activities
     startedAt,
     elapsedSeconds,
     createdAt,
+    energyLevel,
     remoteId,
     version,
     syncStatus,
@@ -292,6 +305,15 @@ class $ActivitiesTable extends Activities
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('energy_level')) {
+      context.handle(
+        _energyLevelMeta,
+        energyLevel.isAcceptableOrUnknown(
+          data['energy_level']!,
+          _energyLevelMeta,
+        ),
+      );
+    }
     if (data.containsKey('remote_id')) {
       context.handle(
         _remoteIdMeta,
@@ -367,6 +389,10 @@ class $ActivitiesTable extends Activities
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      energyLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}energy_level'],
+      )!,
       remoteId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}remote_id'],
@@ -406,6 +432,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
   final DateTime? startedAt;
   final int elapsedSeconds;
   final DateTime createdAt;
+  final String energyLevel;
   final String? remoteId;
   final int version;
   final String syncStatus;
@@ -421,6 +448,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     this.startedAt,
     required this.elapsedSeconds,
     required this.createdAt,
+    required this.energyLevel,
     this.remoteId,
     required this.version,
     required this.syncStatus,
@@ -443,6 +471,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     }
     map['elapsed_seconds'] = Variable<int>(elapsedSeconds);
     map['created_at'] = Variable<DateTime>(createdAt);
+    map['energy_level'] = Variable<String>(energyLevel);
     if (!nullToAbsent || remoteId != null) {
       map['remote_id'] = Variable<String>(remoteId);
     }
@@ -472,6 +501,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           : Value(startedAt),
       elapsedSeconds: Value(elapsedSeconds),
       createdAt: Value(createdAt),
+      energyLevel: Value(energyLevel),
       remoteId: remoteId == null && nullToAbsent
           ? const Value.absent()
           : Value(remoteId),
@@ -503,6 +533,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
       startedAt: serializer.fromJson<DateTime?>(json['startedAt']),
       elapsedSeconds: serializer.fromJson<int>(json['elapsedSeconds']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      energyLevel: serializer.fromJson<String>(json['energyLevel']),
       remoteId: serializer.fromJson<String?>(json['remoteId']),
       version: serializer.fromJson<int>(json['version']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
@@ -523,6 +554,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
       'startedAt': serializer.toJson<DateTime?>(startedAt),
       'elapsedSeconds': serializer.toJson<int>(elapsedSeconds),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'energyLevel': serializer.toJson<String>(energyLevel),
       'remoteId': serializer.toJson<String?>(remoteId),
       'version': serializer.toJson<int>(version),
       'syncStatus': serializer.toJson<String>(syncStatus),
@@ -541,6 +573,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     Value<DateTime?> startedAt = const Value.absent(),
     int? elapsedSeconds,
     DateTime? createdAt,
+    String? energyLevel,
     Value<String?> remoteId = const Value.absent(),
     int? version,
     String? syncStatus,
@@ -558,6 +591,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     startedAt: startedAt.present ? startedAt.value : this.startedAt,
     elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
     createdAt: createdAt ?? this.createdAt,
+    energyLevel: energyLevel ?? this.energyLevel,
     remoteId: remoteId.present ? remoteId.value : this.remoteId,
     version: version ?? this.version,
     syncStatus: syncStatus ?? this.syncStatus,
@@ -581,6 +615,9 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           ? data.elapsedSeconds.value
           : this.elapsedSeconds,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      energyLevel: data.energyLevel.present
+          ? data.energyLevel.value
+          : this.energyLevel,
       remoteId: data.remoteId.present ? data.remoteId.value : this.remoteId,
       version: data.version.present ? data.version.value : this.version,
       syncStatus: data.syncStatus.present
@@ -603,6 +640,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           ..write('startedAt: $startedAt, ')
           ..write('elapsedSeconds: $elapsedSeconds, ')
           ..write('createdAt: $createdAt, ')
+          ..write('energyLevel: $energyLevel, ')
           ..write('remoteId: $remoteId, ')
           ..write('version: $version, ')
           ..write('syncStatus: $syncStatus, ')
@@ -623,6 +661,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
     startedAt,
     elapsedSeconds,
     createdAt,
+    energyLevel,
     remoteId,
     version,
     syncStatus,
@@ -642,6 +681,7 @@ class ActivityEntry extends DataClass implements Insertable<ActivityEntry> {
           other.startedAt == this.startedAt &&
           other.elapsedSeconds == this.elapsedSeconds &&
           other.createdAt == this.createdAt &&
+          other.energyLevel == this.energyLevel &&
           other.remoteId == this.remoteId &&
           other.version == this.version &&
           other.syncStatus == this.syncStatus &&
@@ -659,6 +699,7 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
   final Value<DateTime?> startedAt;
   final Value<int> elapsedSeconds;
   final Value<DateTime> createdAt;
+  final Value<String> energyLevel;
   final Value<String?> remoteId;
   final Value<int> version;
   final Value<String> syncStatus;
@@ -675,6 +716,7 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     this.startedAt = const Value.absent(),
     this.elapsedSeconds = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.energyLevel = const Value.absent(),
     this.remoteId = const Value.absent(),
     this.version = const Value.absent(),
     this.syncStatus = const Value.absent(),
@@ -692,6 +734,7 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     this.startedAt = const Value.absent(),
     this.elapsedSeconds = const Value.absent(),
     required DateTime createdAt,
+    this.energyLevel = const Value.absent(),
     this.remoteId = const Value.absent(),
     this.version = const Value.absent(),
     this.syncStatus = const Value.absent(),
@@ -712,6 +755,7 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     Expression<DateTime>? startedAt,
     Expression<int>? elapsedSeconds,
     Expression<DateTime>? createdAt,
+    Expression<String>? energyLevel,
     Expression<String>? remoteId,
     Expression<int>? version,
     Expression<String>? syncStatus,
@@ -730,6 +774,7 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
       if (startedAt != null) 'started_at': startedAt,
       if (elapsedSeconds != null) 'elapsed_seconds': elapsedSeconds,
       if (createdAt != null) 'created_at': createdAt,
+      if (energyLevel != null) 'energy_level': energyLevel,
       if (remoteId != null) 'remote_id': remoteId,
       if (version != null) 'version': version,
       if (syncStatus != null) 'sync_status': syncStatus,
@@ -749,6 +794,7 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     Value<DateTime?>? startedAt,
     Value<int>? elapsedSeconds,
     Value<DateTime>? createdAt,
+    Value<String>? energyLevel,
     Value<String?>? remoteId,
     Value<int>? version,
     Value<String>? syncStatus,
@@ -767,6 +813,7 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
       startedAt: startedAt ?? this.startedAt,
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       createdAt: createdAt ?? this.createdAt,
+      energyLevel: energyLevel ?? this.energyLevel,
       remoteId: remoteId ?? this.remoteId,
       version: version ?? this.version,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -808,6 +855,9 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (energyLevel.present) {
+      map['energy_level'] = Variable<String>(energyLevel.value);
+    }
     if (remoteId.present) {
       map['remote_id'] = Variable<String>(remoteId.value);
     }
@@ -841,6 +891,7 @@ class ActivitiesCompanion extends UpdateCompanion<ActivityEntry> {
           ..write('startedAt: $startedAt, ')
           ..write('elapsedSeconds: $elapsedSeconds, ')
           ..write('createdAt: $createdAt, ')
+          ..write('energyLevel: $energyLevel, ')
           ..write('remoteId: $remoteId, ')
           ..write('version: $version, ')
           ..write('syncStatus: $syncStatus, ')
@@ -1085,6 +1136,7 @@ typedef $$ActivitiesTableCreateCompanionBuilder =
       Value<DateTime?> startedAt,
       Value<int> elapsedSeconds,
       required DateTime createdAt,
+      Value<String> energyLevel,
       Value<String?> remoteId,
       Value<int> version,
       Value<String> syncStatus,
@@ -1103,6 +1155,7 @@ typedef $$ActivitiesTableUpdateCompanionBuilder =
       Value<DateTime?> startedAt,
       Value<int> elapsedSeconds,
       Value<DateTime> createdAt,
+      Value<String> energyLevel,
       Value<String?> remoteId,
       Value<int> version,
       Value<String> syncStatus,
@@ -1162,6 +1215,11 @@ class $$ActivitiesTableFilterComposer
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get energyLevel => $composableBuilder(
+    column: $table.energyLevel,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1245,6 +1303,11 @@ class $$ActivitiesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get energyLevel => $composableBuilder(
+    column: $table.energyLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get remoteId => $composableBuilder(
     column: $table.remoteId,
     builder: (column) => ColumnOrderings(column),
@@ -1313,6 +1376,11 @@ class $$ActivitiesTableAnnotationComposer
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
+  GeneratedColumn<String> get energyLevel => $composableBuilder(
+    column: $table.energyLevel,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get remoteId =>
       $composableBuilder(column: $table.remoteId, builder: (column) => column);
 
@@ -1371,6 +1439,7 @@ class $$ActivitiesTableTableManager
                 Value<DateTime?> startedAt = const Value.absent(),
                 Value<int> elapsedSeconds = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<String> energyLevel = const Value.absent(),
                 Value<String?> remoteId = const Value.absent(),
                 Value<int> version = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
@@ -1387,6 +1456,7 @@ class $$ActivitiesTableTableManager
                 startedAt: startedAt,
                 elapsedSeconds: elapsedSeconds,
                 createdAt: createdAt,
+                energyLevel: energyLevel,
                 remoteId: remoteId,
                 version: version,
                 syncStatus: syncStatus,
@@ -1405,6 +1475,7 @@ class $$ActivitiesTableTableManager
                 Value<DateTime?> startedAt = const Value.absent(),
                 Value<int> elapsedSeconds = const Value.absent(),
                 required DateTime createdAt,
+                Value<String> energyLevel = const Value.absent(),
                 Value<String?> remoteId = const Value.absent(),
                 Value<int> version = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
@@ -1421,6 +1492,7 @@ class $$ActivitiesTableTableManager
                 startedAt: startedAt,
                 elapsedSeconds: elapsedSeconds,
                 createdAt: createdAt,
+                energyLevel: energyLevel,
                 remoteId: remoteId,
                 version: version,
                 syncStatus: syncStatus,

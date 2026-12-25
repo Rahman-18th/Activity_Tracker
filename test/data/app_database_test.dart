@@ -127,6 +127,7 @@ void main() {
             status: 'done',
             elapsedSeconds: 0,
             createdAt: createdAt,
+            energyLevel: 'medium',
             version: 1,
             syncStatus: 'synced',
           ),
@@ -403,5 +404,59 @@ void main() {
     expect(visible.map((e) => e.id).toList(), ['alive-1']);
     expect(pending.map((e) => e.id).toList(), ['del-1']);
     expect(softDeleted?.deletedAt, isNotNull);
+  });
+
+  test('migrasi skema v3 ke v4 menambahkan kolom energy_level default medium',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('activity_mig_v3_');
+    final dbFile = File(p.join(tempDir.path, 'legacy_v3.sqlite'));
+
+    try {
+      final legacyExecutor = NativeDatabase(
+        dbFile,
+        setup: (rawDb) {
+          rawDb.execute('''
+            CREATE TABLE activities (
+              id TEXT NOT NULL PRIMARY KEY,
+              name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+              duration_minutes INTEGER NOT NULL CHECK (duration_minutes BETWEEN 1 AND 1440),
+              is_done INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+              status TEXT NOT NULL DEFAULT 'planned',
+              actual_duration_minutes INTEGER,
+              started_at INTEGER,
+              elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+              created_at INTEGER NOT NULL,
+              remote_id TEXT,
+              version INTEGER NOT NULL DEFAULT 1,
+              sync_status TEXT NOT NULL DEFAULT 'synced',
+              updated_at INTEGER,
+              deleted_at INTEGER
+            );
+          ''');
+          rawDb.execute('''
+            CREATE TABLE app_settings (
+              key TEXT NOT NULL PRIMARY KEY,
+              value TEXT NOT NULL
+            );
+          ''');
+          rawDb.execute(
+            "INSERT INTO activities (id, name, duration_minutes, is_done, status, created_at, updated_at) VALUES ('v3-1', 'Data V3', 30, 0, 'planned', 1766653200, 1766653200);",
+          );
+          rawDb.execute('PRAGMA user_version = 3;');
+        },
+      );
+
+      final migratedDb = AppDatabase(legacyExecutor);
+      final rows = await migratedDb.activityDao.getAllActivities();
+      await migratedDb.close();
+
+      expect(rows.length, 1);
+      expect(rows.first.id, 'v3-1');
+      expect(rows.first.energyLevel, 'medium');
+    } finally {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    }
   });
 }

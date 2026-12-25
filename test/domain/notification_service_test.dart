@@ -9,7 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _FakeNotificationService implements NotificationService {
   final List<String> cancelledIds = [];
+  final List<String> cancelledTimerEndIds = [];
   final List<({Activity activity, DateTime scheduledAt})> scheduled = [];
+  final List<({Activity activity, DateTime endAt})> scheduledTimerEnds = [];
   void Function(NotificationActionEvent event)? callback;
 
   @override
@@ -33,6 +35,19 @@ class _FakeNotificationService implements NotificationService {
   @override
   Future<void> cancelReminder(String activityId) async {
     cancelledIds.add(activityId);
+  }
+
+  @override
+  Future<void> scheduleTimerEndNotification({
+    required Activity activity,
+    required DateTime endAt,
+  }) async {
+    scheduledTimerEnds.add((activity: activity, endAt: endAt));
+  }
+
+  @override
+  Future<void> cancelTimerEndNotification(String activityId) async {
+    cancelledTimerEndIds.add(activityId);
   }
 }
 
@@ -106,6 +121,63 @@ void main() {
     final afterComplete =
         (await container.read(activityNotifierProvider.future)).first;
     expect(afterComplete.isDone, isTrue);
+    expect(fakeNotifications.cancelledIds, [activity.id]);
+  });
+
+  test('alarm otomatis selesai timer dijadwalkan saat mulai, dibatalkan saat jeda, dan dihitung ulang saat lanjut',
+      () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final fakeNotifications = _FakeNotificationService();
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        notificationServiceProvider.overrideWithValue(fakeNotifications),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await db.close();
+    });
+
+    await container.read(activityNotifierProvider.future);
+    final notifier = container.read(activityNotifierProvider.notifier);
+    await notifier.addActivity('Timer Otomatis', 30);
+    var activity = (await container.read(activityNotifierProvider.future)).first;
+
+    // ID timer end berbeda dengan ID pengingat manual
+    expect(
+      timerEndNotificationIdForActivity(activity.id),
+      isNot(equals(notificationIdForActivity(activity.id))),
+    );
+
+    // Mulai -> dijadwalkan 30 menit ke depan
+    final t0 = DateTime(2026, 12, 25, 10, 0, 0);
+    await notifier.startActivity(activity, now: t0);
+    expect(fakeNotifications.scheduledTimerEnds.length, 1);
+    expect(
+      fakeNotifications.scheduledTimerEnds.last.endAt,
+      DateTime(2026, 12, 25, 10, 30, 0),
+    );
+
+    // Jeda setelah 10 menit -> alarm dibatalkan
+    activity = (await container.read(activityNotifierProvider.future)).first;
+    final tPause = DateTime(2026, 12, 25, 10, 10, 0);
+    await notifier.pauseActivity(activity, now: tPause);
+    expect(fakeNotifications.cancelledTimerEndIds, [activity.id]);
+
+    // Lanjut setelah jeda 15 menit -> sisa 20 menit -> jam berakhir 10:45
+    activity = (await container.read(activityNotifierProvider.future)).first;
+    final tResume = DateTime(2026, 12, 25, 10, 25, 0);
+    await notifier.resumeActivity(activity, now: tResume);
+    expect(fakeNotifications.scheduledTimerEnds.length, 2);
+    expect(
+      fakeNotifications.scheduledTimerEnds.last.endAt,
+      DateTime(2026, 12, 25, 10, 45, 0),
+    );
+
+    // Hapus -> membatalkan alarm timer end dan pengingat manual
+    await notifier.deleteActivity(activity.id);
+    expect(fakeNotifications.cancelledTimerEndIds.last, activity.id);
     expect(fakeNotifications.cancelledIds, [activity.id]);
   });
 }

@@ -20,6 +20,8 @@ class Activities extends Table {
   DateTimeColumn get startedAt => dateTime().nullable()();
   IntColumn get elapsedSeconds => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
+  TextColumn get energyLevel =>
+      text().withDefault(const Constant('medium'))();
   TextColumn get remoteId => text().nullable()();
   IntColumn get version => integer().withDefault(const Constant(1))();
   TextColumn get syncStatus => text().withDefault(const Constant('synced'))();
@@ -108,7 +110,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -132,6 +134,9 @@ class AppDatabase extends _$AppDatabase {
             await customStatement(
               'UPDATE activities SET updated_at = created_at WHERE updated_at IS NULL;',
             );
+          }
+          if (from < 4) {
+            await m.addColumn(activities, activities.energyLevel);
           }
         },
       );

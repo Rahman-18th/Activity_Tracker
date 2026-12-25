@@ -36,6 +36,10 @@ int notificationIdForActivity(String activityId) {
   return hash & 0x7fffffff;
 }
 
+/// Notification ID terpisah untuk alarm otomatis saat timer aktivitas berakhir.
+int timerEndNotificationIdForActivity(String activityId) =>
+    notificationIdForActivity('timer_end:$activityId');
+
 abstract class NotificationService {
   Future<void> initialize({
     void Function(NotificationActionEvent event)? onAction,
@@ -49,4 +53,11 @@ abstract class NotificationService {
   });
 
   Future<void> cancelReminder(String activityId);
+
+  Future<void> scheduleTimerEndNotification({
+    required Activity activity,
+    required DateTime endAt,
+  });
+
+  Future<void> cancelTimerEndNotification(String activityId);
 }
