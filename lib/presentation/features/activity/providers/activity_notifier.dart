@@ -48,15 +48,28 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
     return repository.getActivities();
   }
 
-  Future<void> _mutate(Future<void> Function(ActivityRepository repo) op) async {
+  Future<bool> _mutate(Future<void> Function(ActivityRepository repo) op) async {
     final repository = ref.read(activityRepositoryProvider);
-    state = await AsyncValue.guard(() async {
+    try {
       await op(repository);
-      return repository.getActivities();
-    });
+      final updated = await repository.getActivities();
+      if (!ref.mounted) {
+        return false;
+      }
+      state = AsyncData(updated);
+      return true;
+    } catch (err, stack) {
+      if (!ref.mounted) {
+        return false;
+      }
+      if (!state.hasValue) {
+        state = AsyncError(err, stack);
+      }
+      return false;
+    }
   }
 
-  Future<void> addActivity(String name, int durationMinutes) async {
+  Future<bool> addActivity(String name, int durationMinutes) async {
     final nowUtc = truncateToUtcSeconds(DateTime.now());
     final newActivity = Activity(
       name: name,
@@ -65,10 +78,10 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
       version: 1,
       updatedAt: nowUtc,
     );
-    await _mutate((repo) => repo.addActivity(newActivity));
+    return _mutate((repo) => repo.addActivity(newActivity));
   }
 
-  Future<void> restoreActivity(Activity activity) async {
+  Future<bool> restoreActivity(Activity activity) async {
     final nowUtc = truncateToUtcSeconds(DateTime.now());
     final restored = activity.copyWith(
       clearDeletedAt: true,
@@ -78,12 +91,12 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
           : SyncStatus.pendingUpdate,
       updatedAt: nowUtc,
     );
-    await _mutate((repo) => repo.addActivity(restored));
+    return _mutate((repo) => repo.addActivity(restored));
   }
 
-  Future<void> importActivities(List<Activity> activities) async {
+  Future<bool> importActivities(List<Activity> activities) async {
     final nowUtc = truncateToUtcSeconds(DateTime.now());
-    await _mutate((repo) async {
+    return _mutate((repo) async {
       for (final activity in activities) {
         final staged = activity.copyWith(
           syncStatus: activity.remoteId == null
@@ -96,7 +109,7 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
     });
   }
 
-  Future<void> updateActivity(Activity activity) async {
+  Future<bool> updateActivity(Activity activity) async {
     final nowUtc = truncateToUtcSeconds(DateTime.now());
     final nextSyncStatus = activity.syncStatus == SyncStatus.pendingCreate
         ? SyncStatus.pendingCreate
@@ -106,40 +119,40 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
       syncStatus: nextSyncStatus,
       updatedAt: nowUtc,
     );
-    await _mutate((repo) => repo.updateActivity(updated));
+    return _mutate((repo) => repo.updateActivity(updated));
   }
 
-  Future<void> deleteActivity(String id) async {
-    await _mutate((repo) => repo.deleteActivity(id));
+  Future<bool> deleteActivity(String id) async {
+    return _mutate((repo) => repo.deleteActivity(id));
   }
 
-  Future<void> startActivity(Activity activity, {DateTime? now}) async {
+  Future<bool> startActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.start(activity, now: now);
-    await updateActivity(updated);
+    return updateActivity(updated);
   }
 
-  Future<void> pauseActivity(Activity activity, {DateTime? now}) async {
+  Future<bool> pauseActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.pause(activity, now: now);
-    await updateActivity(updated);
+    return updateActivity(updated);
   }
 
-  Future<void> resumeActivity(Activity activity, {DateTime? now}) async {
+  Future<bool> resumeActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.resume(activity, now: now);
-    await updateActivity(updated);
+    return updateActivity(updated);
   }
 
-  Future<void> finishActivity(Activity activity, {DateTime? now}) async {
+  Future<bool> finishActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.finish(activity, now: now);
-    await updateActivity(updated);
+    return updateActivity(updated);
   }
 
-  Future<void> cancelActivity(Activity activity, {DateTime? now}) async {
+  Future<bool> cancelActivity(Activity activity, {DateTime? now}) async {
     final updated = ActivityTimerLogic.cancel(activity, now: now);
-    await updateActivity(updated);
+    return updateActivity(updated);
   }
 
-  Future<void> resetActivity(Activity activity) async {
+  Future<bool> resetActivity(Activity activity) async {
     final updated = ActivityTimerLogic.reset(activity);
-    await updateActivity(updated);
+    return updateActivity(updated);
   }
 }
