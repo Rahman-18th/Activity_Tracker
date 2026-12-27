@@ -26,7 +26,10 @@ class SupabaseActivityDataSource implements RemoteActivityDataSource {
       'elapsed_seconds': activity.elapsedSeconds,
       'version': activity.version,
       'created_at': activity.createdAt.toUtc().toIso8601String(),
+      'scheduled_at': activity.scheduledAt?.toUtc().toIso8601String(),
+      'hourly_reminder': activity.hourlyReminder,
       'energy_level': activity.energyLevel.name,
+      'defer_count': activity.deferCount,
       'updated_at': activity.updatedAt.toUtc().toIso8601String(),
       'deleted_at': activity.deletedAt?.toUtc().toIso8601String(),
     };
@@ -37,6 +40,8 @@ class SupabaseActivityDataSource implements RemoteActivityDataSource {
     final isDoneRaw = (row['is_done'] as bool?) ?? false;
     final startedAtRaw = row['started_at'] as String?;
     final createdAtRaw = row['created_at'] as String;
+    final scheduledAtRaw = row['scheduled_at'] as String?;
+    final hourlyReminderRaw = (row['hourly_reminder'] as bool?) ?? false;
     final updatedAtRaw = row['updated_at'] as String?;
     final deletedAtRaw = row['deleted_at'] as String?;
 
@@ -58,7 +63,12 @@ class SupabaseActivityDataSource implements RemoteActivityDataSource {
           startedAtRaw != null ? DateTime.parse(startedAtRaw).toLocal() : null,
       elapsedSeconds: (row['elapsed_seconds'] as int?) ?? 0,
       createdAt: parsedCreatedAt,
+      scheduledAt: scheduledAtRaw != null
+          ? DateTime.parse(scheduledAtRaw).toLocal()
+          : null,
+      hourlyReminder: hourlyReminderRaw,
       energyLevel: EnergyLevel.fromNameOrFallback(row['energy_level'] as String?),
+      deferCount: (row['defer_count'] as int?) ?? 0,
       remoteId: row['remote_id'] as String?,
       version: (row['version'] as int?) ?? 1,
       syncStatus: SyncStatus.synced,

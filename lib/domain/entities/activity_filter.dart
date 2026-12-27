@@ -42,8 +42,8 @@ List<ActivityDateGroup> groupActivitiesByDate(List<Activity> activities) {
   final grouped = <DateTime, List<Activity>>{};
 
   for (final activity in activities) {
-    final local = activity.createdAt.toLocal();
-    final dayKey = DateTime(local.year, local.month, local.day);
+    final anchor = (activity.scheduledAt ?? activity.createdAt).toLocal();
+    final dayKey = DateTime(anchor.year, anchor.month, anchor.day);
     grouped.putIfAbsent(dayKey, () => []).add(activity);
   }
 
@@ -51,7 +51,10 @@ List<ActivityDateGroup> groupActivitiesByDate(List<Activity> activities) {
 
   return sortedDates.map((date) {
     final items = List<Activity>.from(grouped[date]!)
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      ..sort(
+        (a, b) => (a.scheduledAt ?? a.createdAt)
+            .compareTo(b.scheduledAt ?? b.createdAt),
+      );
     return ActivityDateGroup(date: date, activities: items);
   }).toList();
 }

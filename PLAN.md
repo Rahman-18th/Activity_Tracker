@@ -35,8 +35,13 @@
   - [x] **M2.3 — Notifikasi Pintar, Streak & Analytics Dashboard**
 - [ ] **Fase 3 — Inovasi AI & Penjadwalan Adaptif**
   - [x] **M3.1 — Energy-Level Sync**
-  - [ ] **M3.2 — Anti-Procrastination Shrinker (Misi Mikro 2 Menit)**
+  - [x] **M3.1b — Jadwal (`scheduledAt` + Pengingat per Jam) & Nada Dering Lokal**
+  - [x] **M3.2 — Anti-Procrastination Shrinker (Misi Mikro 2 Menit)**
   - [ ] **M3.3 — Voice-First AI Input & AI Coach (via Edge Functions)**
+- [ ] **Fase 4 — Live Route Tracking & Multi-Range Analytics**
+  - [x] **M4.1 — Upgrade Chart Interaktif (`1D / 3D / 7D / Lifetime`)**
+  - [ ] **M4.2 — Live Tracking MVP (Peta, Rute, Jarak, Step Counter)**
+  - [x] **M4.3 — Elevation Gain Akurat, Elevation Chart & Cloud Sync**
 
 ---
 
@@ -138,17 +143,45 @@
 - [x] **3.1.3** Tulis unit test algoritma penjadwalan energi. *(`energy_sync_service_test.dart` + test migrasi Drift v3→v4)*
 - [x] **Verifikasi M3.1:** `flutter analyze` (`No issues found!`) dan `flutter test` (86/86 lulus).
 
+### M3.1b — Jadwal (`scheduledAt` + Pengingat per Jam) & Nada Dering Lokal (Offline)
+- [x] Tambahkan `scheduledAt` (tanggal & jam) dan `hourlyReminder` pada `Activity`, Drift **v4→v5**, migrasi SQL Supabase (`0003_schedule_hourly_reminder.sql`), serta kelompok tanggal berdasarkan `scheduledAt ?? createdAt` (plus label `'Besok'`).
+- [x] Tambahkan pilihan nada dering offline (`Default OS` / `Bawaan Aplikasi` chime WAV 1.6 dtk / `Upload` 1–15 dtk, maks 2 MB, MP3/WAV/M4A/OGG) lewat `file_picker` + `FileProvider` + `MethodChannel` (`MediaMetadataRetriever` & uji suara) + Notification Channel dinamis Android 8+.
+- [x] Tambahkan pengingat otomatis per jam (`hourlyReminderNotificationId`) saat aktivitas terjadwal & batal otomatis saat selesai/batal/hapus.
+- [x] **Verifikasi M3.1b:** `flutter analyze` (`No issues found!`) dan `flutter test` (93/93 lulus).
+
 ### M3.2 — Anti-Procrastination Shrinker (Misi Mikro 2 Menit)
-- [ ] **3.2.1** Tambahkan pelacakan `deferCount` setiap kali aktivitas ditunda/melewati jadwal.
-- [ ] **3.2.2** Buat fitur **"Mulai 2 Menit"** (otomatis memecah tugas menjadi langkah awal 2 menit; mendukung template lokal & bantuan AI opsional).
-- [ ] **3.2.3** Hubungkan langsung misi 2 menit ke Timer Aktivitas.
-- [ ] **Verifikasi M3.2:** Widget test & unit test trigger `deferCount` lulus.
+- [x] **3.2.1** Tambahkan pelacakan `deferCount` setiap kali aktivitas ditunda/melewati jadwal. *(Drift v6→v7, `0005_defer_count.sql`, increment saat aksi *Tunda* notifikasi, menu `Tunda (+1 jam)`, dan edit jadwal lebih mundur; status lewat jadwal dihitung dinamis lewat `MicroMissionService.isOverdue`)*
+- [x] **3.2.2** Buat fitur **"Mulai 2 Menit"** (otomatis memecah tugas menjadi langkah awal 2 menit; mendukung template lokal & bantuan AI opsional). *(`MicroMissionService.buildLocalPlan`, `showMicroMissionSheet`, dan hook `microMissionAiGeneratorProvider` siap untuk Edge Function M3.3)*
+- [x] **3.2.3** Hubungkan langsung misi 2 menit ke Timer Aktivitas. *(Route `/timer/:id?micro=1&step=...`, countdown override 2 menit berbasis `startedAt`, dan tombol `Lanjut Sesi Penuh` tanpa memutus timer)*
+- [x] **Verifikasi M3.2:** Unit test & widget test trigger `deferCount`, template 2 menit, dan migrasi Drift v6→v7 lulus; `flutter analyze --no-pub` (`No issues found!`) dan `flutter test --no-pub` (124/124 lulus).
 
 ### M3.3 — Voice-First AI Input & AI Coach (via Supabase Edge Functions)
 - [ ] **3.3.1** Deploy Supabase Edge Function (Deno) sebagai proxy aman ke LLM (Gemini Free Tier) dengan rate-limiting per user.
 - [ ] **3.3.2** Integrasikan input suara (`speech_to_text`) di client -> kirim transkrip ke Edge Function -> tampilkan preview aktivitas terstruktur untuk dikonfirmasi user sebelum disimpan.
 - [ ] **3.3.3** Tambahkan ringkasan **AI Retrospective Mingguan** di Analytics Dashboard.
 - [ ] **Verifikasi M3.3:** Test parsing fallback jika offline/rate-limit terlampaui; pastikan tidak ada API key AI di kode Flutter.
+
+---
+
+## Fase 4: Live Route Tracking & Multi-Range Analytics
+
+### M4.1 — Upgrade Chart Interaktif (`fl_chart`)
+- [x] **4.1.1** Tambahkan dependensi `fl_chart` dan buat `AnalyticsService.buildSeries` (`1D` per jam, `3D` per 6 jam, `7D` per hari, `Lifetime` per bulan).
+- [x] **4.1.2** Rebuild `AnalyticsPage` dengan range selector `1D / 3D / 7D / Lifetime`, toggle metrik `Fokus / Selesai`, tooltip interaktif, serta state loading/error/empty lengkap.
+- [x] **4.1.3** Tulis unit test bucketing `1D / 3D / 7D / Lifetime` dan widget test perpindahan rentang & metrik.
+- [x] **Verifikasi M4.1:** `flutter analyze --no-pub` (`No issues found!`) dan `flutter test --no-pub` (99/99 lulus).
+
+### M4.2 — Live Tracking MVP (Peta, Rute, Jarak & Step Counter)
+- [x] **4.2.1** Tambahkan `flutter_map`, `latlong2`, `geolocator`, `pedometer`, serta izin Android (`ACCESS_FINE_LOCATION`, `ACTIVITY_RECOGNITION`, Foreground Service location).
+- [x] **4.2.2** Tambahkan tabel Drift v6 (`TrackingSessions` dan `RoutePoints`) beserta migrasi DB.
+- [x] **4.2.3** Bangun halaman **Tracking** (tab terpisah di floating navbar `/tracking`) menampilkan peta OpenStreetMap, polyline rute realtime, jarak tempuh, dan langkah berbasis baseline sensor.
+- [ ] **Verifikasi M4.2:** Unit test perhitungan jarak, baseline langkah, migrasi v5→v6 & widget test lulus (107/107); `flutter analyze` bersih (`No issues found!`) *(menunggu uji rute GPS & sensor langkah di perangkat fisik)*.
+
+### M4.3 — Elevation Gain Akurat, Elevation Chart & Cloud Sync
+- [x] **4.3.1** Implementasikan kalkulasi **elevation gain** dengan barometer (jika tersedia) atau smoothing + threshold minimal 3-5 m pada fallback GPS altitude. *(`ElevationGainTracker` memakai moving-average window 5, hysteresis deadband 4.0 m, spike filter 60.0 m, dan helper `barometricAltitudeFromHpa` siap dihubungkan ke sensor barometer nanti)*
+- [x] **4.3.2** Tambahkan elevation profile chart (`fl_chart`) dan metrik *Jarak / Langkah / Elevation* di `AnalyticsPage`. *(Termasuk `_ElevationProfileCard` di `TrackingPage` dan panel telemetri 2×2)*
+- [x] **4.3.3** Tambahkan tabel Supabase `tracking_sessions` (+ RLS `auth.uid() = user_id`) dan sinkronisasi ringkasan sesi + compressed polyline. *(`0004_tracking_sessions.sql`, `PolylineCodec`, `TrackingSyncService`, terhubung ke `SyncController.syncNow()`; jalankan migrasi SQL di Supabase Dashboard untuk uji sinkronisasi live)*
+- [x] **Verifikasi M4.3:** Unit test filter noise elevasi, polyline, & tracking sync lulus; `flutter analyze --no-pub` (`No issues found!`) dan `flutter test --no-pub` (115/115 lulus).
 
 ---
 

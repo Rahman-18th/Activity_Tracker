@@ -5,6 +5,7 @@ import '../../../../domain/entities/activity.dart';
 import '../../../../domain/entities/activity_filter.dart';
 import '../../../../domain/repositories/activity_repository.dart';
 import '../../../../domain/services/activity_timer.dart';
+import '../../../../domain/services/micro_mission_service.dart';
 import '../../notifications/providers/notification_notifier.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
@@ -74,17 +75,25 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
     String name,
     int durationMinutes, {
     EnergyLevel energyLevel = EnergyLevel.medium,
+    DateTime? scheduledAt,
+    bool hourlyReminder = false,
   }) async {
     final nowUtc = truncateToUtcSeconds(DateTime.now());
     final newActivity = Activity(
       name: name,
       durationMinutes: durationMinutes,
+      scheduledAt: scheduledAt,
+      hourlyReminder: scheduledAt != null && hourlyReminder,
       energyLevel: energyLevel,
       syncStatus: SyncStatus.pendingCreate,
       version: 1,
       updatedAt: nowUtc,
     );
-    return _mutate((repo) => repo.addActivity(newActivity));
+    final ok = await _mutate((repo) => repo.addActivity(newActivity));
+    if (ok && ref.mounted) {
+      await _syncHourlyReminders(newActivity);
+    }
+    return ok;
   }
 
   Future<bool> restoreActivity(Activity activity) async {
@@ -148,6 +157,22 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
     }
   }
 
+  Future<void> _syncHourlyReminders(Activity activity) async {
+    try {
+      final service = ref.read(notificationServiceProvider);
+      if (activity.hourlyReminder &&
+          activity.scheduledAt != null &&
+          !activity.isDone &&
+          activity.status != ActivityStatus.cancelled) {
+        await service.scheduleHourlyReminders(activity: activity);
+      } else {
+        await service.cancelHourlyReminders(activity.id);
+      }
+    } catch (_) {
+      // Jangan menghambat CRUD aktivitas bila notifikasi ditolak/gagal.
+    }
+  }
+
   Future<bool> updateActivity(
     Activity activity, {
     DateTime? now,
@@ -169,6 +194,7 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
         now: now,
         requestPermission: requestNotificationPermission,
       );
+      await _syncHourlyReminders(updated);
     }
     return ok;
   }
@@ -179,6 +205,7 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
       try {
         final service = ref.read(notificationServiceProvider);
         await service.cancelTimerEndNotification(id);
+        await service.cancelHourlyReminders(id);
         await service.cancelReminder(id);
       } catch (_) {}
     }
@@ -217,5 +244,14 @@ class ActivityNotifier extends AsyncNotifier<List<Activity>> {
   Future<bool> resetActivity(Activity activity) async {
     final updated = ActivityTimerLogic.reset(activity);
     return updateActivity(updated);
+  }
+
+  Future<bool> deferActivity(
+    Activity activity, {
+    Duration by = MicroMissionService.defaultDeferDuration,
+    DateTime? now,
+  }) async {
+    final updated = MicroMissionService.defer(activity, by: by, now: now);
+    return updateActivity(updated, now: now);
   }
 }

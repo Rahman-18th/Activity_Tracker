@@ -25,25 +25,48 @@ class ActivityTimerLogic {
     return Duration(seconds: _totalElapsedSeconds(activity, current));
   }
 
-  static Duration remaining(Activity activity, {DateTime? now}) {
-    final target = Duration(minutes: activity.durationMinutes);
+  static Duration remaining(
+    Activity activity, {
+    DateTime? now,
+    int? targetMinutesOverride,
+  }) {
+    final target = Duration(
+      minutes: targetMinutesOverride ?? activity.durationMinutes,
+    );
     final diff = target - elapsed(activity, now: now);
     return diff.isNegative ? Duration.zero : diff;
   }
 
-  static bool isOvertime(Activity activity, {DateTime? now}) {
-    final target = Duration(minutes: activity.durationMinutes);
+  static bool isOvertime(
+    Activity activity, {
+    DateTime? now,
+    int? targetMinutesOverride,
+  }) {
+    final target = Duration(
+      minutes: targetMinutesOverride ?? activity.durationMinutes,
+    );
     return elapsed(activity, now: now) > target;
   }
 
-  static Duration overtime(Activity activity, {DateTime? now}) {
-    final target = Duration(minutes: activity.durationMinutes);
+  static Duration overtime(
+    Activity activity, {
+    DateTime? now,
+    int? targetMinutesOverride,
+  }) {
+    final target = Duration(
+      minutes: targetMinutesOverride ?? activity.durationMinutes,
+    );
     final diff = elapsed(activity, now: now) - target;
     return diff.isNegative ? Duration.zero : diff;
   }
 
-  static double progress(Activity activity, {DateTime? now}) {
-    final targetSeconds = activity.durationMinutes * 60;
+  static double progress(
+    Activity activity, {
+    DateTime? now,
+    int? targetMinutesOverride,
+  }) {
+    final targetSeconds =
+        (targetMinutesOverride ?? activity.durationMinutes) * 60;
     if (targetSeconds <= 0) {
       return 1.0;
     }

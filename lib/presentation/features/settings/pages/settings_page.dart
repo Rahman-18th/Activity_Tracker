@@ -1,14 +1,19 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../domain/entities/activity.dart';
+import '../../../../domain/entities/ringtone_settings.dart';
 import '../../../../domain/services/activity_backup_service.dart';
 import '../../../../domain/services/energy_sync_service.dart';
 import '../../activity/providers/activity_notifier.dart';
 import '../../auth/providers/auth_notifier.dart';
 import '../../sync/providers/sync_notifier.dart';
 import '../providers/energy_profile_notifier.dart';
+import '../providers/ringtone_notifier.dart';
 import '../providers/settings_notifier.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -321,8 +326,212 @@ class SettingsPage extends ConsumerWidget {
                   .setEnabled(value);
             },
           ),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 16),
+          const _RingtoneSettingsSection(),
         ],
       ),
+    );
+  }
+}
+
+class _RingtoneSettingsSection extends ConsumerStatefulWidget {
+  const _RingtoneSettingsSection();
+
+  @override
+  ConsumerState<_RingtoneSettingsSection> createState() =>
+      _RingtoneSettingsSectionState();
+}
+
+class _RingtoneSettingsSectionState
+    extends ConsumerState<_RingtoneSettingsSection> {
+  bool _isUploading = false;
+  String? _errorMessage;
+
+  Future<void> _pickAndImport() async {
+    setState(() {
+      _isUploading = true;
+      _errorMessage = null;
+    });
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: RingtoneSettings.allowedExtensions,
+      );
+      if (files.isEmpty) {
+        return;
+      }
+      final file = files.first;
+      final path = file.path;
+      if (path == null || path.trim().isEmpty) {
+        setState(() {
+          _errorMessage = 'File audio tidak dapat diakses dari perangkat.';
+        });
+        return;
+      }
+
+      final fileSizeBytes = await File(path).length();
+      final error = await ref
+          .read(ringtoneSettingsProvider.notifier)
+          .importCustomRingtone(
+            sourcePath: path,
+            fileName: file.name,
+            fileSizeBytes: fileSizeBytes,
+          );
+      if (!mounted) return;
+      if (error != null) {
+        setState(() {
+          _errorMessage = error;
+        });
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Nada dering "${file.name}" disimpan.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Gagal membuka pemilih file audio.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _preview() async {
+    final ok = await ref.read(ringtoneSettingsProvider.notifier).previewCurrent();
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pratinjau suara hanya tersedia di perangkat Android.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings =
+        ref.watch(ringtoneSettingsProvider).value ?? const RingtoneSettings();
+    final colorScheme = Theme.of(context).colorScheme;
+    final durationLabel = settings.customDurationMs != null
+        ? '${(settings.customDurationMs! / 1000).toStringAsFixed(1)} dtk'
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Nada Dering Pengingat',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Berfungsi 100% offline. Suara AI (M3.3 nanti) otomatis fallback ke sini saat offline.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+        ),
+        const SizedBox(height: 12),
+        SegmentedButton<RingtoneSource>(
+          key: const Key('ringtone_source_selector'),
+          segments: const [
+            ButtonSegment(
+              value: RingtoneSource.systemDefault,
+              label: Text('Default'),
+            ),
+            ButtonSegment(
+              value: RingtoneSource.appChime,
+              label: Text('Aplikasi'),
+            ),
+            ButtonSegment(
+              value: RingtoneSource.customFile,
+              label: Text('Upload'),
+            ),
+          ],
+          selected: {settings.source},
+          onSelectionChanged: (selection) async {
+            if (selection.isEmpty) return;
+            final next = selection.first;
+            if (next == RingtoneSource.customFile && !settings.hasCustomFile) {
+              await _pickAndImport();
+              return;
+            }
+            setState(() {
+              _errorMessage = null;
+            });
+            await ref.read(ringtoneSettingsProvider.notifier).setSource(next);
+          },
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('preview_ringtone_button'),
+              onPressed: _preview,
+              icon: const Icon(Icons.volume_up_outlined),
+              label: const Text('Uji Suara'),
+            ),
+            FilledButton.tonalIcon(
+              key: const Key('upload_ringtone_button'),
+              onPressed: _isUploading ? null : _pickAndImport,
+              icon: const Icon(Icons.upload_file_outlined),
+              label: Text(_isUploading ? 'Memeriksa...' : 'Upload Audio'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Batas upload: 1–15 detik • maks 2 MB • MP3, WAV, M4A, OGG.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+        ),
+        if (settings.hasCustomFile) ...[
+          const SizedBox(height: 10),
+          ListTile(
+            key: const Key('custom_ringtone_tile'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.music_note_outlined),
+            title: Text(settings.customFileName ?? 'Audio kustom'),
+            subtitle: Text(
+              durationLabel != null
+                  ? 'Durasi: $durationLabel • tersimpan lokal'
+                  : 'Tersimpan lokal di perangkat',
+            ),
+            trailing: IconButton(
+              key: const Key('remove_custom_ringtone_button'),
+              tooltip: 'Hapus nada dering kustom',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () {
+                ref
+                    .read(ringtoneSettingsProvider.notifier)
+                    .removeCustomRingtone();
+              },
+            ),
+          ),
+        ],
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _errorMessage!,
+            key: const Key('ringtone_error_text'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:activity_tracker/data/datasources/local/app_database.dart';
 import 'package:activity_tracker/domain/entities/activity.dart';
+import 'package:activity_tracker/domain/entities/ringtone_settings.dart';
 import 'package:activity_tracker/domain/repositories/notification_service.dart';
 import 'package:activity_tracker/presentation/features/activity/providers/activity_notifier.dart';
 import 'package:activity_tracker/presentation/features/notifications/providers/notification_notifier.dart';
@@ -49,6 +50,21 @@ class _FakeNotificationService implements NotificationService {
   Future<void> cancelTimerEndNotification(String activityId) async {
     cancelledTimerEndIds.add(activityId);
   }
+
+  @override
+  Future<void> applyRingtoneSettings(RingtoneSettings settings) async {}
+
+  @override
+  Future<void> scheduleHourlyReminders({
+    required Activity activity,
+    int maxCount = 24,
+  }) async {}
+
+  @override
+  Future<void> cancelHourlyReminders(
+    String activityId, {
+    int maxCount = 24,
+  }) async {}
 }
 
 void main() {
@@ -110,6 +126,9 @@ void main() {
     expect(fakeNotifications.scheduled.length, 1);
     final snoozedAt = fakeNotifications.scheduled.first.scheduledAt;
     expect(snoozedAt.difference(beforeSnooze).inMinutes, greaterThanOrEqualTo(9));
+    final afterSnooze =
+        (await container.read(activityNotifierProvider.future)).first;
+    expect(afterSnooze.deferCount, 1);
 
     // Uji aksi Selesai
     await controller.handleAction(

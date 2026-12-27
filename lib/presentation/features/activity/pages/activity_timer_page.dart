@@ -4,16 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../domain/entities/activity.dart';
 import '../../../../domain/services/activity_timer.dart';
+import '../../../../domain/services/micro_mission_service.dart';
 import '../../notifications/providers/notification_notifier.dart';
 import '../providers/activity_notifier.dart';
 import '../widgets/animated_hourglass.dart';
+import '../widgets/micro_mission_sheet.dart';
 
 class ActivityTimerPage extends ConsumerStatefulWidget {
   final String activityId;
+  final bool initialMicroMode;
+  final String? microStepTitle;
 
   const ActivityTimerPage({
     super.key,
     required this.activityId,
+    this.initialMicroMode = false,
+    this.microStepTitle,
   });
 
   @override
@@ -23,10 +29,12 @@ class ActivityTimerPage extends ConsumerStatefulWidget {
 class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
     with WidgetsBindingObserver {
   Timer? _ticker;
+  late bool _microMode;
 
   @override
   void initState() {
     super.initState();
+    _microMode = widget.initialMicroMode;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -123,11 +131,30 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
           _syncTicker(isRunning);
 
           final now = DateTime.now();
+          final targetOverride = _microMode
+              ? MicroMissionService.microDurationMinutes
+              : null;
           final elapsed = ActivityTimerLogic.elapsed(activity, now: now);
-          final remaining = ActivityTimerLogic.remaining(activity, now: now);
-          final isOvertime = ActivityTimerLogic.isOvertime(activity, now: now);
-          final overtime = ActivityTimerLogic.overtime(activity, now: now);
-          final progress = ActivityTimerLogic.progress(activity, now: now);
+          final remaining = ActivityTimerLogic.remaining(
+            activity,
+            now: now,
+            targetMinutesOverride: targetOverride,
+          );
+          final isOvertime = ActivityTimerLogic.isOvertime(
+            activity,
+            now: now,
+            targetMinutesOverride: targetOverride,
+          );
+          final overtime = ActivityTimerLogic.overtime(
+            activity,
+            now: now,
+            targetMinutesOverride: targetOverride,
+          );
+          final progress = ActivityTimerLogic.progress(
+            activity,
+            now: now,
+            targetMinutesOverride: targetOverride,
+          );
 
           final displayText = isOvertime
               ? '+${ActivityTimerLogic.formatDuration(overtime)}'
@@ -156,10 +183,37 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Chip(
-                    key: const Key('timer_status_chip'),
-                    label: Text(activity.status.label),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      Chip(
+                        key: const Key('timer_status_chip'),
+                        label: Text(activity.status.label),
+                      ),
+                      if (_microMode)
+                        const Chip(
+                          key: Key('timer_micro_chip'),
+                          avatar: Icon(Icons.bolt_rounded, size: 16),
+                          label: Text('Misi 2 Menit'),
+                        ),
+                    ],
                   ),
+                  if (_microMode &&
+                      widget.microStepTitle != null &&
+                      widget.microStepTitle!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      widget.microStepTitle!.trim(),
+                      key: const Key('timer_micro_step_label'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ],
                   const SizedBox(height: 32),
                   SizedBox(
                     width: 220,
@@ -221,7 +275,11 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
                     runSpacing: 8,
                     alignment: WrapAlignment.center,
                     children: [
-                      Text('Target: ${activity.durationMinutes} menit'),
+                      Text(
+                        _microMode
+                            ? 'Target misi: ${MicroMissionService.microDurationMinutes} menit (sesi penuh ${activity.durationMinutes} mnt)'
+                            : 'Target: ${activity.durationMinutes} menit',
+                      ),
                       Text(
                         'Berjalan: ${ActivityTimerLogic.formatDuration(elapsed)}',
                       ),
@@ -259,12 +317,40 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
                           ),
                     ),
                   ],
+                  if (_microMode && isOvertime) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Misi 2 menit tercapai. Lanjutkan sesi penuh atau selesai sekarang.',
+                      key: const Key('micro_completed_hint'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   Wrap(
                     spacing: 12,
                     runSpacing: 12,
                     alignment: WrapAlignment.center,
                     children: [
+                      if (_microMode && !activity.isDone)
+                        isOvertime
+                            ? FilledButton.icon(
+                                key: const Key('micro_continue_full_button'),
+                                onPressed: () =>
+                                    setState(() => _microMode = false),
+                                icon: const Icon(Icons.open_in_full_rounded),
+                                label: const Text('Lanjut Sesi Penuh'),
+                              )
+                            : OutlinedButton.icon(
+                                key: const Key('micro_continue_full_button'),
+                                onPressed: () =>
+                                    setState(() => _microMode = false),
+                                icon: const Icon(Icons.open_in_full_rounded),
+                                label: const Text('Lanjut Sesi Penuh'),
+                              ),
                       if (activity.status == ActivityStatus.planned ||
                           activity.status == ActivityStatus.cancelled)
                         FilledButton.icon(
@@ -294,6 +380,19 @@ class _ActivityTimerPageState extends ConsumerState<ActivityTimerPage>
                           onPressed: () => notifier.finishActivity(activity),
                           icon: const Icon(Icons.check),
                           label: const Text('Selesai'),
+                        ),
+                      if (!_microMode &&
+                          !activity.isDone &&
+                          activity.durationMinutes >
+                              MicroMissionService.microDurationMinutes)
+                        OutlinedButton.icon(
+                          key: const Key('timer_shrink_button'),
+                          onPressed: () => showMicroMissionSheet(
+                            context,
+                            activity: activity,
+                          ),
+                          icon: const Icon(Icons.bolt_rounded),
+                          label: const Text('Mulai 2 Menit'),
                         ),
                       if (activity.status != ActivityStatus.planned ||
                           activity.elapsedSeconds > 0)

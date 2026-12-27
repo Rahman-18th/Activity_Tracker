@@ -20,8 +20,12 @@ class Activities extends Table {
   DateTimeColumn get startedAt => dateTime().nullable()();
   IntColumn get elapsedSeconds => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get scheduledAt => dateTime().nullable()();
+  BoolColumn get hourlyReminder =>
+      boolean().withDefault(const Constant(false))();
   TextColumn get energyLevel =>
       text().withDefault(const Constant('medium'))();
+  IntColumn get deferCount => integer().withDefault(const Constant(0))();
   TextColumn get remoteId => text().nullable()();
   IntColumn get version => integer().withDefault(const Constant(1))();
   TextColumn get syncStatus => text().withDefault(const Constant('synced'))();
@@ -38,6 +42,41 @@ class AppSettings extends Table {
 
   @override
   Set<Column> get primaryKey => {key};
+}
+
+@DataClassName('TrackingSessionEntry')
+class TrackingSessions extends Table {
+  TextColumn get id => text()();
+  TextColumn get title => text().withLength(min: 1, max: 100)();
+  TextColumn get status => text().withDefault(const Constant('completed'))();
+  DateTimeColumn get startedAt => dateTime()();
+  DateTimeColumn get endedAt => dateTime().nullable()();
+  IntColumn get elapsedSeconds => integer().withDefault(const Constant(0))();
+  RealColumn get distanceMeters => real().withDefault(const Constant(0.0))();
+  IntColumn get steps => integer().withDefault(const Constant(0))();
+  RealColumn get elevationGainMeters =>
+      real().withDefault(const Constant(0.0))();
+  RealColumn get currentElevationMeters => real().nullable()();
+  TextColumn get remoteId => text().nullable()();
+  TextColumn get syncStatus =>
+      text().withDefault(const Constant('pendingCreate'))();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('RoutePointEntry')
+class RoutePoints extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get sessionId =>
+      text().references(TrackingSessions, #id, onDelete: KeyAction.cascade)();
+  RealColumn get latitude => real()();
+  RealColumn get longitude => real()();
+  RealColumn get altitudeMeters => real().nullable()();
+  RealColumn get accuracyMeters => real().nullable()();
+  RealColumn get speedMps => real().nullable()();
+  DateTimeColumn get timestamp => dateTime()();
 }
 
 @DriftAccessor(tables: [Activities, AppSettings])
@@ -102,15 +141,56 @@ class SettingsDao extends DatabaseAccessor<AppDatabase> with _$SettingsDaoMixin 
   }
 }
 
+@DriftAccessor(tables: [TrackingSessions, RoutePoints])
+class TrackingDao extends DatabaseAccessor<AppDatabase> with _$TrackingDaoMixin {
+  TrackingDao(super.db);
+
+  SimpleSelectStatement<$TrackingSessionsTable, TrackingSessionEntry>
+      _orderedSessions() {
+    return select(trackingSessions)
+      ..orderBy([(tbl) => OrderingTerm.desc(tbl.startedAt)]);
+  }
+
+  Future<List<TrackingSessionEntry>> getAllSessions() =>
+      _orderedSessions().get();
+
+  Stream<List<TrackingSessionEntry>> watchAllSessions() =>
+      _orderedSessions().watch();
+
+  Future<TrackingSessionEntry?> getSessionById(String id) {
+    return (select(trackingSessions)..where((tbl) => tbl.id.equals(id)))
+        .getSingleOrNull();
+  }
+
+  Future<List<RoutePointEntry>> getPointsForSession(String sessionId) {
+    return (select(routePoints)
+          ..where((tbl) => tbl.sessionId.equals(sessionId))
+          ..orderBy([
+            (tbl) => OrderingTerm.asc(tbl.timestamp),
+            (tbl) => OrderingTerm.asc(tbl.id),
+          ]))
+        .get();
+  }
+
+  Future<int> upsertSession(TrackingSessionsCompanion session) =>
+      into(trackingSessions).insert(session, mode: InsertMode.insertOrReplace);
+
+  Future<int> insertRoutePoint(RoutePointsCompanion point) =>
+      into(routePoints).insert(point);
+
+  Future<int> deleteSession(String id) =>
+      (delete(trackingSessions)..where((tbl) => tbl.id.equals(id))).go();
+}
+
 @DriftDatabase(
-  tables: [Activities, AppSettings],
-  daos: [ActivityDao, SettingsDao],
+  tables: [Activities, AppSettings, TrackingSessions, RoutePoints],
+  daos: [ActivityDao, SettingsDao, TrackingDao],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -138,6 +218,20 @@ class AppDatabase extends _$AppDatabase {
           if (from < 4) {
             await m.addColumn(activities, activities.energyLevel);
           }
+          if (from < 5) {
+            await m.addColumn(activities, activities.scheduledAt);
+            await m.addColumn(activities, activities.hourlyReminder);
+          }
+          if (from < 6) {
+            await m.createTable(trackingSessions);
+            await m.createTable(routePoints);
+          }
+          if (from < 7) {
+            await m.addColumn(activities, activities.deferCount);
+          }
+        },
+        beforeOpen: (details) async {
+          await customStatement('PRAGMA foreign_keys = ON;');
         },
       );
 }

@@ -113,7 +113,10 @@ class Activity {
   final DateTime? startedAt;
   final int elapsedSeconds;
   final DateTime createdAt;
+  final DateTime? scheduledAt;
+  final bool hourlyReminder;
   final EnergyLevel energyLevel;
+  final int deferCount;
   final String? remoteId;
   final int version;
   final SyncStatus syncStatus;
@@ -140,7 +143,10 @@ class Activity {
     this.startedAt,
     this.elapsedSeconds = 0,
     DateTime? createdAt,
+    this.scheduledAt,
+    this.hourlyReminder = false,
     this.energyLevel = EnergyLevel.medium,
+    this.deferCount = 0,
     this.remoteId,
     this.version = 1,
     this.syncStatus = SyncStatus.synced,
@@ -191,6 +197,13 @@ class Activity {
         'Versi tidak boleh kurang dari 1',
       );
     }
+    if (deferCount < 0) {
+      throw ArgumentError.value(
+        deferCount,
+        'deferCount',
+        'Jumlah penundaan tidak boleh negatif',
+      );
+    }
   }
 
   Activity copyWith({
@@ -205,7 +218,11 @@ class Activity {
     bool clearStartedAt = false,
     int? elapsedSeconds,
     DateTime? createdAt,
+    DateTime? scheduledAt,
+    bool clearScheduledAt = false,
+    bool? hourlyReminder,
     EnergyLevel? energyLevel,
+    int? deferCount,
     String? remoteId,
     bool clearRemoteId = false,
     int? version,
@@ -240,7 +257,10 @@ class Activity {
       startedAt: clearStartedAt ? null : (startedAt ?? this.startedAt),
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       createdAt: createdAt ?? this.createdAt,
+      scheduledAt: clearScheduledAt ? null : (scheduledAt ?? this.scheduledAt),
+      hourlyReminder: hourlyReminder ?? this.hourlyReminder,
       energyLevel: energyLevel ?? this.energyLevel,
+      deferCount: deferCount ?? this.deferCount,
       remoteId: clearRemoteId ? null : (remoteId ?? this.remoteId),
       version: version ?? this.version,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -260,7 +280,10 @@ class Activity {
       'startedAt': startedAt?.toIso8601String(),
       'elapsedSeconds': elapsedSeconds,
       'createdAt': createdAt.toIso8601String(),
+      'scheduledAt': scheduledAt?.toIso8601String(),
+      'hourlyReminder': hourlyReminder,
       'energyLevel': energyLevel.name,
+      'deferCount': deferCount,
       'remoteId': remoteId,
       'version': version,
       'syncStatus': syncStatus.name,
@@ -279,7 +302,10 @@ class Activity {
     final startedAtRaw = json['startedAt'];
     final elapsedRaw = json['elapsedSeconds'];
     final createdAtRaw = json['createdAt'];
+    final scheduledAtRaw = json['scheduledAt'];
+    final hourlyReminderRaw = json['hourlyReminder'];
     final energyLevelRaw = json['energyLevel'];
+    final deferCountRaw = json['deferCount'];
     final remoteIdRaw = json['remoteId'];
     final versionRaw = json['version'];
     final syncStatusRaw = json['syncStatus'];
@@ -316,8 +342,16 @@ class Activity {
     if (createdAtRaw is! String) {
       throw const FormatException('Field "createdAt" aktivitas tidak valid.');
     }
+    if (hourlyReminderRaw != null && hourlyReminderRaw is! bool) {
+      throw const FormatException(
+        'Field "hourlyReminder" aktivitas tidak valid.',
+      );
+    }
     if (energyLevelRaw != null && energyLevelRaw is! String) {
       throw const FormatException('Field "energyLevel" aktivitas tidak valid.');
+    }
+    if (deferCountRaw != null && deferCountRaw is! int) {
+      throw const FormatException('Field "deferCount" aktivitas tidak valid.');
     }
     if (remoteIdRaw != null && remoteIdRaw is! String) {
       throw const FormatException('Field "remoteId" aktivitas tidak valid.');
@@ -345,6 +379,21 @@ class Activity {
     final parsedCreatedAt = DateTime.tryParse(createdAtRaw);
     if (parsedCreatedAt == null) {
       throw const FormatException('Format tanggal "createdAt" tidak valid.');
+    }
+
+    DateTime? parsedScheduledAt;
+    if (scheduledAtRaw != null) {
+      if (scheduledAtRaw is! String) {
+        throw const FormatException(
+          'Field "scheduledAt" aktivitas tidak valid.',
+        );
+      }
+      parsedScheduledAt = DateTime.tryParse(scheduledAtRaw);
+      if (parsedScheduledAt == null) {
+        throw const FormatException(
+          'Format tanggal "scheduledAt" tidak valid.',
+        );
+      }
     }
 
     DateTime? parsedUpdatedAt;
@@ -388,7 +437,10 @@ class Activity {
         startedAt: parsedStartedAt,
         elapsedSeconds: (elapsedRaw as int?) ?? 0,
         createdAt: parsedCreatedAt,
+        scheduledAt: parsedScheduledAt,
+        hourlyReminder: (hourlyReminderRaw as bool?) ?? false,
         energyLevel: EnergyLevel.fromNameOrFallback(energyLevelRaw as String?),
+        deferCount: (deferCountRaw as int?) ?? 0,
         remoteId: remoteIdRaw as String?,
         version: (versionRaw as int?) ?? 1,
         syncStatus: SyncStatus.fromNameOrFallback(syncStatusRaw as String?),
@@ -413,7 +465,10 @@ class Activity {
           startedAt == other.startedAt &&
           elapsedSeconds == other.elapsedSeconds &&
           createdAt == other.createdAt &&
+          scheduledAt == other.scheduledAt &&
+          hourlyReminder == other.hourlyReminder &&
           energyLevel == other.energyLevel &&
+          deferCount == other.deferCount &&
           remoteId == other.remoteId &&
           version == other.version &&
           syncStatus == other.syncStatus &&
@@ -430,7 +485,10 @@ class Activity {
         startedAt,
         elapsedSeconds,
         createdAt,
+        scheduledAt,
+        hourlyReminder,
         energyLevel,
+        deferCount,
         remoteId,
         version,
         syncStatus,

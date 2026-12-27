@@ -2,11 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/config/supabase_config.dart';
 import '../../../../data/datasources/remote/supabase_activity_data_source.dart';
+import '../../../../data/datasources/remote/supabase_tracking_data_source.dart';
 import '../../../../domain/repositories/remote_activity_data_source.dart';
+import '../../../../domain/repositories/remote_tracking_data_source.dart';
 import '../../../../domain/services/sync_service.dart';
+import '../../../../domain/services/tracking_sync_service.dart';
 import '../../activity/providers/activity_notifier.dart';
 import '../../auth/providers/auth_notifier.dart';
 import '../../settings/providers/settings_notifier.dart';
+import '../../tracking/providers/tracking_notifier.dart';
 
 final remoteActivityDataSourceProvider =
     Provider<RemoteActivityDataSource?>((ref) {
@@ -14,6 +18,14 @@ final remoteActivityDataSourceProvider =
     return null;
   }
   return SupabaseActivityDataSource(Supabase.instance.client);
+});
+
+final remoteTrackingDataSourceProvider =
+    Provider<RemoteTrackingDataSource?>((ref) {
+  if (!SupabaseConfig.isConfigured) {
+    return null;
+  }
+  return SupabaseTrackingDataSource(Supabase.instance.client);
 });
 
 class SyncUiState {
@@ -112,6 +124,18 @@ class SyncController extends Notifier<SyncUiState> {
     );
 
     final result = await service.syncNow();
+    final remoteTracking = ref.read(remoteTrackingDataSourceProvider);
+    TrackingSyncResult? trackingResult;
+    if (remoteTracking != null) {
+      final trackingSync = TrackingSyncService(
+        localRepository: ref.read(trackingRepositoryProvider),
+        remoteDataSource: remoteTracking,
+        settingsRepository: settingsRepo,
+        userId: authState.user!.id,
+      );
+      trackingResult = await trackingSync.syncNow();
+    }
+
     final pendingAfter = await localStore.getPendingSyncActivities();
     ref.invalidate(activityNotifierProvider);
 
@@ -119,16 +143,20 @@ class SyncController extends Notifier<SyncUiState> {
       return result;
     }
 
+    final combinedError = result.errorMessage ?? trackingResult?.errorMessage;
+    final hasErrors = result.hasErrors || (trackingResult?.hasErrors ?? false);
+    final totalPushed = result.pushedCount + (trackingResult?.pushedCount ?? 0);
+    final totalPulled = result.pulledCount + (trackingResult?.pulledCount ?? 0);
+
     state = state.copyWith(
       isSyncing: false,
       pendingCount: pendingAfter.length,
       lastSyncedAt: result.lastSyncedAt ?? state.lastSyncedAt,
-      statusMessage: result.hasErrors
-          ? null
-          : 'Sync selesai (↑${result.pushedCount}, ↓${result.pulledCount})',
-      errorMessage: result.errorMessage,
-      clearStatus: result.hasErrors,
-      clearError: !result.hasErrors,
+      statusMessage:
+          hasErrors ? null : 'Sync selesai (↑$totalPushed, ↓$totalPulled)',
+      errorMessage: combinedError,
+      clearStatus: hasErrors,
+      clearError: !hasErrors,
     );
     return result;
   }

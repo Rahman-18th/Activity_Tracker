@@ -1,4 +1,5 @@
 import '../entities/activity.dart';
+import '../entities/ringtone_settings.dart';
 
 enum NotificationQuickAction {
   complete,
@@ -40,12 +41,18 @@ int notificationIdForActivity(String activityId) {
 int timerEndNotificationIdForActivity(String activityId) =>
     notificationIdForActivity('timer_end:$activityId');
 
+/// Notification ID terpisah untuk pengingat per jam dalam satu aktivitas terjadwal.
+int hourlyReminderNotificationId(String activityId, int hourIndex) =>
+    notificationIdForActivity('hourly:$activityId:$hourIndex');
+
 abstract class NotificationService {
   Future<void> initialize({
     void Function(NotificationActionEvent event)? onAction,
   });
 
   Future<bool> requestPermissions();
+
+  Future<void> applyRingtoneSettings(RingtoneSettings settings);
 
   Future<void> scheduleActivityReminder({
     required Activity activity,
@@ -60,4 +67,11 @@ abstract class NotificationService {
   });
 
   Future<void> cancelTimerEndNotification(String activityId);
+
+  Future<void> scheduleHourlyReminders({
+    required Activity activity,
+    int maxCount = 24,
+  });
+
+  Future<void> cancelHourlyReminders(String activityId, {int maxCount = 24});
 }
