@@ -75,6 +75,16 @@ Membantu pengguna menyelesaikan aktivitas harian secara konsisten tanpa *burnout
 | **FR-14** | **Voice-First AI Input** | Input suara (*speech-to-text*) yang dikirim ke proxy serverless untuk ekstraksi terstruktur ke objek aktivitas. | P1 |
 | **FR-15** | **AI Coach / Retrospektif** | Ringkasan pola produktivitas mingguan dan saran optimasi jadwal. | P2 |
 
+### 5.4 Fase 4 — Live Route Tracking & Multi-Range Analytics
+
+| ID | Fitur | Deskripsi | Prioritas |
+| :--- | :--- | :--- | :--- |
+| **FR-16** | **Interactive Multi-Range Chart** | Grafik interaktif (`fl_chart`) pada halaman Analitik dengan rentang `1D` (per jam), `3D` (per 6 jam), `7D` (per hari), dan `Lifetime` (per bulan). | P0 |
+| **FR-17** | **Live Route Tracking (Peta & Rute)** | Peta `flutter_map` (OpenStreetMap) dengan polyline rute realtime dan jarak tempuh, berjalan dengan Android Foreground Service. | P0 |
+| **FR-18** | **Step Counter** | Penghitungan langkah harian dan per sesi menggunakan hardware step counter sensor (`pedometer`) berbasis baseline awal sesi. | P1 |
+| **FR-19** | **Elevation Gain Realtime** | Perhitungan kenaikan elevasi (barometer jika tersedia, fallback GPS dengan smoothing dan threshold minimal 3-5 m) serta grafik profil elevasi. | P1 |
+| **FR-20** | **Cloud Sync Sesi Tracking** | Penyimpanan detail `route_points` di Drift lokal dan sinkronisasi ringkasan + polyline terkompresi ke Supabase (RLS per `user_id`). | P2 |
+
 ---
 
 ## 6. Non-Functional Requirements (NFR)

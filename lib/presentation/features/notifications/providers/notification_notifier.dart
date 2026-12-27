@@ -44,11 +44,22 @@ class NotificationController {
             .finishActivity(target);
         await _ref.read(notificationServiceProvider).cancelReminder(target.id);
       case NotificationQuickAction.snooze:
-        final nextTime = DateTime.now().add(defaultSnoozeDuration);
+        final now = DateTime.now();
+        final nextTime = now.add(defaultSnoozeDuration);
+        await _ref.read(activityNotifierProvider.notifier).deferActivity(
+              target,
+              by: defaultSnoozeDuration,
+              now: now,
+            );
         await _ref.read(notificationServiceProvider).scheduleActivityReminder(
               activity: target,
               scheduledAt: nextTime,
             );
+      case NotificationQuickAction.dismiss:
+        final service = _ref.read(notificationServiceProvider);
+        await service.cancelTimerEndNotification(target.id);
+        await service.cancelReminder(target.id);
+        await service.cancelHourlyReminders(target.id);
     }
   }
 

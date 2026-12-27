@@ -4,6 +4,7 @@ import 'core/config/supabase_config.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/features/notifications/providers/notification_notifier.dart';
+import 'presentation/features/settings/providers/ringtone_notifier.dart';
 import 'presentation/features/settings/providers/settings_notifier.dart';
 
 Future<void> main() async {
@@ -11,6 +12,7 @@ Future<void> main() async {
   await SupabaseConfig.initializeIfConfigured();
   final container = ProviderContainer();
   await container.read(notificationControllerProvider).initialize();
+  await container.read(ringtoneSettingsProvider.future);
   runApp(
     UncontrolledProviderScope(
       container: container,

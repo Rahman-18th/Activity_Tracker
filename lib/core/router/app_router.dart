@@ -7,6 +7,7 @@ import '../../presentation/features/analytics/pages/analytics_page.dart';
 import '../../presentation/features/auth/pages/auth_page.dart';
 import '../../presentation/features/auth/providers/auth_notifier.dart';
 import '../../presentation/features/settings/pages/settings_page.dart';
+import '../../presentation/features/tracking/pages/tracking_page.dart';
 
 String? resolveAuthRedirect({
   required String location,
@@ -123,6 +124,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           duration: const Duration(milliseconds: 260),
           child: ActivityTimerPage(
             activityId: state.pathParameters['id']!,
+            initialMicroMode: state.uri.queryParameters['micro'] == '1',
+            microStepTitle: state.uri.queryParameters['step'],
           ),
         ),
       ),
@@ -138,6 +141,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _buildSmoothPage(
           key: state.pageKey,
           child: const AnalyticsPage(),
+        ),
+      ),
+      GoRoute(
+        path: '/tracking',
+        pageBuilder: (context, state) => _buildSmoothPage(
+          key: state.pageKey,
+          child: const TrackingPage(),
         ),
       ),
     ],

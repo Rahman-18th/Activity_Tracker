@@ -127,7 +127,9 @@ void main() {
             status: 'done',
             elapsedSeconds: 0,
             createdAt: createdAt,
+            hourlyReminder: false,
             energyLevel: 'medium',
+            deferCount: 0,
             version: 1,
             syncStatus: 'synced',
           ),
@@ -453,6 +455,149 @@ void main() {
       expect(rows.length, 1);
       expect(rows.first.id, 'v3-1');
       expect(rows.first.energyLevel, 'medium');
+    } finally {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    }
+  });
+
+  test('migrasi skema v4 ke v5 menambahkan scheduled_at dan hourly_reminder',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('activity_mig_v4_');
+    final dbFile = File(p.join(tempDir.path, 'legacy_v4.sqlite'));
+
+    try {
+      final legacyExecutor = NativeDatabase(
+        dbFile,
+        setup: (rawDb) {
+          rawDb.execute('''
+            CREATE TABLE activities (
+              id TEXT NOT NULL PRIMARY KEY,
+              name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+              duration_minutes INTEGER NOT NULL CHECK (duration_minutes BETWEEN 1 AND 1440),
+              is_done INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+              status TEXT NOT NULL DEFAULT 'planned',
+              actual_duration_minutes INTEGER,
+              started_at INTEGER,
+              elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+              created_at INTEGER NOT NULL,
+              energy_level TEXT NOT NULL DEFAULT 'medium',
+              remote_id TEXT,
+              version INTEGER NOT NULL DEFAULT 1,
+              sync_status TEXT NOT NULL DEFAULT 'synced',
+              updated_at INTEGER,
+              deleted_at INTEGER
+            );
+          ''');
+          rawDb.execute('''
+            CREATE TABLE app_settings (
+              key TEXT NOT NULL PRIMARY KEY,
+              value TEXT NOT NULL
+            );
+          ''');
+          rawDb.execute(
+            "INSERT INTO activities (id, name, duration_minutes, is_done, status, created_at, energy_level, updated_at) VALUES ('v4-1', 'Data V4', 40, 0, 'planned', 1766653200, 'high', 1766653200);",
+          );
+          rawDb.execute('PRAGMA user_version = 4;');
+        },
+      );
+
+      final migratedDb = AppDatabase(legacyExecutor);
+      final rows = await migratedDb.activityDao.getAllActivities();
+      await migratedDb.close();
+
+      expect(rows.length, 1);
+      expect(rows.first.id, 'v4-1');
+      expect(rows.first.energyLevel, 'high');
+      expect(rows.first.scheduledAt, isNull);
+      expect(rows.first.hourlyReminder, false);
+    } finally {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    }
+  });
+
+  test('migrasi skema v6 ke v7 menambahkan kolom defer_count default 0',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('activity_mig_v6_');
+    final dbFile = File(p.join(tempDir.path, 'legacy_v6.sqlite'));
+
+    try {
+      final legacyExecutor = NativeDatabase(
+        dbFile,
+        setup: (rawDb) {
+          rawDb.execute('''
+            CREATE TABLE activities (
+              id TEXT NOT NULL PRIMARY KEY,
+              name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+              duration_minutes INTEGER NOT NULL CHECK (duration_minutes BETWEEN 1 AND 1440),
+              is_done INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+              status TEXT NOT NULL DEFAULT 'planned',
+              actual_duration_minutes INTEGER,
+              started_at INTEGER,
+              elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+              created_at INTEGER NOT NULL,
+              scheduled_at INTEGER,
+              hourly_reminder INTEGER NOT NULL DEFAULT 0,
+              energy_level TEXT NOT NULL DEFAULT 'medium',
+              remote_id TEXT,
+              version INTEGER NOT NULL DEFAULT 1,
+              sync_status TEXT NOT NULL DEFAULT 'synced',
+              updated_at INTEGER,
+              deleted_at INTEGER
+            );
+          ''');
+          rawDb.execute('''
+            CREATE TABLE app_settings (
+              key TEXT NOT NULL PRIMARY KEY,
+              value TEXT NOT NULL
+            );
+          ''');
+          rawDb.execute('''
+            CREATE TABLE tracking_sessions (
+              id TEXT NOT NULL PRIMARY KEY,
+              title TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'completed',
+              started_at INTEGER NOT NULL,
+              ended_at INTEGER,
+              elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+              distance_meters REAL NOT NULL DEFAULT 0.0,
+              steps INTEGER NOT NULL DEFAULT 0,
+              elevation_gain_meters REAL NOT NULL DEFAULT 0.0,
+              current_elevation_meters REAL,
+              remote_id TEXT,
+              sync_status TEXT NOT NULL DEFAULT 'pendingCreate',
+              updated_at INTEGER NOT NULL
+            );
+          ''');
+          rawDb.execute('''
+            CREATE TABLE route_points (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              session_id TEXT NOT NULL REFERENCES tracking_sessions(id) ON DELETE CASCADE,
+              latitude REAL NOT NULL,
+              longitude REAL NOT NULL,
+              altitude_meters REAL,
+              accuracy_meters REAL,
+              speed_mps REAL,
+              timestamp INTEGER NOT NULL
+            );
+          ''');
+          rawDb.execute(
+            "INSERT INTO activities (id, name, duration_minutes, created_at, updated_at) VALUES ('v6-1', 'Data V6', 35, 1766653200, 1766653200);",
+          );
+          rawDb.execute('PRAGMA user_version = 6;');
+        },
+      );
+
+      final migratedDb = AppDatabase(legacyExecutor);
+      final rows = await migratedDb.activityDao.getAllActivities();
+      await migratedDb.close();
+
+      expect(rows.length, 1);
+      expect(rows.first.id, 'v6-1');
+      expect(rows.first.deferCount, 0);
     } finally {
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);

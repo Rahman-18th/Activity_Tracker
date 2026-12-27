@@ -10,11 +10,14 @@ import '../../../../domain/entities/activity.dart';
 import '../../../../domain/entities/activity_filter.dart';
 import '../../../../domain/services/activity_timer.dart';
 import '../../../../domain/services/energy_sync_service.dart';
+import '../../../../domain/services/micro_mission_service.dart';
 import '../../settings/providers/energy_profile_notifier.dart';
 import '../providers/activity_notifier.dart';
 import '../widgets/animated_hourglass.dart';
+import '../widgets/micro_mission_sheet.dart';
+import '../widgets/voice_input_sheet.dart';
 
-enum _ActivityMenuAction { edit, delete }
+enum _ActivityMenuAction { shrink, defer, edit, delete }
 
 class _DurationPreset {
   final int minutes;
@@ -84,10 +87,10 @@ class _HeroMetrics {
     final now = DateTime.now().toLocal();
     final today = DateTime(now.year, now.month, now.day);
     final todayItems = activities.where((a) {
-      final created = a.createdAt.toLocal();
-      return created.year == today.year &&
-          created.month == today.month &&
-          created.day == today.day;
+      final anchor = (a.scheduledAt ?? a.createdAt).toLocal();
+      return anchor.year == today.year &&
+          anchor.month == today.month &&
+          anchor.day == today.day;
     }).toList();
 
     final source = todayItems.isNotEmpty ? todayItems : activities;
@@ -184,22 +187,42 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
       builder: (_) {
         return _ActivityFormSheet(
           activityToEdit: activityToEdit,
-          onSave: (name, duration, energyLevel) async {
+          onOpenVoiceInput: activityToEdit == null
+              ? () {
+                  Navigator.of(context).pop();
+                  showVoiceInputSheet(context);
+                }
+              : null,
+          onSave: (
+            name,
+            duration,
+            energyLevel,
+            scheduledAt,
+            hourlyReminder,
+          ) async {
             final notifier = ref.read(activityNotifierProvider.notifier);
             if (activityToEdit == null) {
               return notifier.addActivity(
                 name,
                 duration,
                 energyLevel: energyLevel,
+                scheduledAt: scheduledAt,
+                hourlyReminder: hourlyReminder,
               );
             }
-            return notifier.updateActivity(
-              activityToEdit.copyWith(
-                name: name,
-                durationMinutes: duration,
-                energyLevel: energyLevel,
-              ),
+            final edited = activityToEdit.copyWith(
+              name: name,
+              durationMinutes: duration,
+              energyLevel: energyLevel,
+              scheduledAt: scheduledAt,
+              clearScheduledAt: scheduledAt == null,
+              hourlyReminder: scheduledAt != null && hourlyReminder,
             );
+            final adjusted = MicroMissionService.deferIfRescheduledLater(
+              original: activityToEdit,
+              edited: edited,
+            );
+            return notifier.updateActivity(adjusted);
           },
         );
       },
@@ -210,6 +233,47 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _deferActivity(
+    BuildContext context,
+    Activity activity,
+  ) async {
+    final deferred = MicroMissionService.defer(activity);
+    final ok = await ref
+        .read(activityNotifierProvider.notifier)
+        .updateActivity(deferred);
+    if (!context.mounted) {
+      return;
+    }
+    if (!ok) {
+      _showErrorSnackBar(
+        context,
+        'Gagal menunda aktivitas. Silakan coba lagi.',
+      );
+      return;
+    }
+
+    HapticFeedback.selectionClick();
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Ditunda 1 jam (total ditunda ${deferred.deferCount}x)',
+        ),
+        action: deferred.deferCount >=
+                MicroMissionService.deferSuggestionThreshold
+            ? SnackBarAction(
+                label: 'Mulai 2 Menit',
+                onPressed: () {
+                  if (context.mounted) {
+                    showMicroMissionSheet(context, activity: deferred);
+                  }
+                },
+              )
+            : null,
+      ),
     );
   }
 
@@ -892,6 +956,14 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                                           onOpenTimer: () => context.push(
                                             '/timer/${activity.id}',
                                           ),
+                                          onShrink: () => showMicroMissionSheet(
+                                            pageContext,
+                                            activity: activity,
+                                          ),
+                                          onDefer: () => _deferActivity(
+                                            pageContext,
+                                            activity,
+                                          ),
                                           onEdit: () => _showActivityForm(
                                             pageContext,
                                             activityToEdit: activity,
@@ -982,13 +1054,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                             onTapAdd: () => _showActivityForm(pageContext),
                             onTapActive: () {
                               _wakeNavbar();
-                              if (activeTimer != null) {
-                                context.push('/timer/${activeTimer.id}');
-                              } else {
-                                ref
-                                    .read(activityFilterProvider.notifier)
-                                    .setFilter(ActivityFilter.active);
-                              }
+                              context.push('/tracking');
                             },
                             onTapSettings: () {
                               _wakeNavbar();
@@ -1587,6 +1653,8 @@ class _ActivityCard extends StatelessWidget {
   final VoidCallback? onTap;
   final ValueChanged<bool> onToggleDone;
   final VoidCallback onOpenTimer;
+  final VoidCallback onShrink;
+  final VoidCallback onDefer;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -1595,6 +1663,8 @@ class _ActivityCard extends StatelessWidget {
     required this.onTap,
     required this.onToggleDone,
     required this.onOpenTimer,
+    required this.onShrink,
+    required this.onDefer,
     required this.onEdit,
     required this.onDelete,
   });
@@ -1627,6 +1697,8 @@ class _ActivityCard extends StatelessWidget {
     final isPaused = activity.status == ActivityStatus.paused;
     final isCancelled = activity.status == ActivityStatus.cancelled;
     final isDone = activity.isDone;
+    final isOverdue = MicroMissionService.isOverdue(activity);
+    final suggestShrink = MicroMissionService.shouldSuggestShrink(activity);
 
     final titleColor = (isDone || isCancelled)
         ? colorScheme.onSurfaceVariant
@@ -1740,6 +1812,42 @@ class _ActivityCard extends StatelessWidget {
                               foreground: colorScheme.onErrorContainer,
                               background: colorScheme.errorContainer,
                             ),
+                          if (activity.scheduledAt != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.primary
+                                    .withValues(alpha: isDark ? 0.2 : 0.1),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    activity.hourlyReminder
+                                        ? Icons.notifications_active_outlined
+                                        : Icons.event_outlined,
+                                    size: 11,
+                                    color: colorScheme.primary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    formatActivitySchedule(
+                                      activity.scheduledAt!,
+                                    ),
+                                    style:
+                                        theme.textTheme.labelSmall?.copyWith(
+                                      color: colorScheme.primary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 10.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           if (activity.energyLevel != EnergyLevel.medium)
                             _StatusBadge(
                               label: 'Energi ${activity.energyLevel.label}',
@@ -1752,6 +1860,21 @@ class _ActivityCard extends StatelessWidget {
                                           ? colorScheme.primary
                                           : AppTheme.doneAccent(brightness))
                                       .withValues(alpha: isDark ? 0.2 : 0.11),
+                            ),
+                          if (activity.isActive && activity.deferCount > 0)
+                            _StatusBadge(
+                              key: Key('defer_badge_${activity.id}'),
+                              label: 'Ditunda ${activity.deferCount}x',
+                              foreground: AppTheme.accentOrange,
+                              background: AppTheme.accentOrange
+                                  .withValues(alpha: isDark ? 0.22 : 0.13),
+                            )
+                          else if (isOverdue)
+                            _StatusBadge(
+                              key: Key('overdue_badge_${activity.id}'),
+                              label: 'Terlewat',
+                              foreground: colorScheme.onErrorContainer,
+                              background: colorScheme.errorContainer,
                             ),
                           if (activity.actualDurationMinutes != null)
                             Text(
@@ -1768,6 +1891,48 @@ class _ActivityCard extends StatelessWidget {
                             ),
                         ],
                       ),
+                      if (suggestShrink) ...[
+                        const SizedBox(height: 6),
+                        InkWell(
+                          key: Key('shrink_chip_${activity.id}'),
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: onShrink,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.primary
+                                  .withValues(alpha: isDark ? 0.22 : 0.11),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: colorScheme.primary
+                                    .withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.bolt_rounded,
+                                  size: 13,
+                                  color: colorScheme.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Mulai 2 Menit',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                       if (isRunning || isPaused || isDone) ...[
                         const SizedBox(height: 6),
                         _DotMatrixBar(
@@ -1844,6 +2009,10 @@ class _ActivityCard extends StatelessWidget {
                   ),
                   onSelected: (action) {
                     switch (action) {
+                      case _ActivityMenuAction.shrink:
+                        onShrink();
+                      case _ActivityMenuAction.defer:
+                        onDefer();
                       case _ActivityMenuAction.edit:
                         onEdit();
                       case _ActivityMenuAction.delete:
@@ -1851,6 +2020,28 @@ class _ActivityCard extends StatelessWidget {
                     }
                   },
                   itemBuilder: (context) => [
+                    if (!isDone && !isCancelled) ...[
+                      const PopupMenuItem(
+                        value: _ActivityMenuAction.shrink,
+                        child: Row(
+                          children: [
+                            Icon(Icons.bolt_rounded, size: 20),
+                            SizedBox(width: 12),
+                            Text('Mulai 2 Menit'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: _ActivityMenuAction.defer,
+                        child: Row(
+                          children: [
+                            Icon(Icons.schedule_send_outlined, size: 20),
+                            SizedBox(width: 12),
+                            Text('Tunda (+1 jam)'),
+                          ],
+                        ),
+                      ),
+                    ],
                     const PopupMenuItem(
                       value: _ActivityMenuAction.edit,
                       child: Row(
@@ -1895,6 +2086,7 @@ class _StatusBadge extends StatelessWidget {
   final Color background;
 
   const _StatusBadge({
+    super.key,
     required this.label,
     required this.foreground,
     required this.background,
@@ -2040,9 +2232,10 @@ class _FloatingPillNavbarState extends State<_FloatingPillNavbar> {
           ),
           Expanded(
             child: _PillNavItem(
-              icon: Icons.bolt_rounded,
-              label: 'Aktif',
-              selected: widget.isActiveShortcutSelected,
+              buttonKey: const Key('tracking_button'),
+              icon: Icons.route_outlined,
+              label: 'Tracking',
+              selected: false,
               onTap: widget.onTapActive,
             ),
           ),
@@ -2263,14 +2456,18 @@ class _EmptyStateView extends StatelessWidget {
 
 class _ActivityFormSheet extends StatefulWidget {
   final Activity? activityToEdit;
+  final VoidCallback? onOpenVoiceInput;
   final Future<bool> Function(
     String name,
     int durationMinutes,
     EnergyLevel energyLevel,
+    DateTime? scheduledAt,
+    bool hourlyReminder,
   ) onSave;
 
   const _ActivityFormSheet({
     required this.activityToEdit,
+    this.onOpenVoiceInput,
     required this.onSave,
   });
 
@@ -2284,6 +2481,8 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
   late final TextEditingController _nameController;
   late final TextEditingController _durationController;
   late EnergyLevel _energyLevel;
+  DateTime? _scheduledAt;
+  bool _hourlyReminder = false;
   bool _isSaving = false;
 
   @override
@@ -2297,6 +2496,37 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
       text: initialDuration > 0 ? initialDuration.toString() : '',
     );
     _energyLevel = widget.activityToEdit?.energyLevel ?? EnergyLevel.medium;
+    _scheduledAt = widget.activityToEdit?.scheduledAt;
+    _hourlyReminder = widget.activityToEdit?.hourlyReminder ?? false;
+  }
+
+  Future<void> _pickSchedule() async {
+    final now = DateTime.now();
+    final initial = _scheduledAt ?? now;
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 5),
+    );
+    if (date == null || !mounted) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null || !mounted) return;
+
+    HapticFeedback.selectionClick();
+    setState(() {
+      _scheduledAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
   }
 
   @override
@@ -2317,6 +2547,8 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
       _nameController.text.trim(),
       int.parse(_durationController.text.trim()),
       _energyLevel,
+      _scheduledAt,
+      _scheduledAt != null && _hourlyReminder,
     );
     if (!mounted) {
       return;
@@ -2435,7 +2667,28 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
                                               ),
                                             ),
                                           ),
-                                          const SizedBox(width: 38),
+                                          if (widget.onOpenVoiceInput != null)
+                                            IconButton(
+                                              key: const Key(
+                                                'voice_input_button',
+                                              ),
+                                              onPressed: _isSaving
+                                                  ? null
+                                                  : widget.onOpenVoiceInput,
+                                              style: IconButton.styleFrom(
+                                                backgroundColor: Colors.white
+                                                    .withValues(alpha: 0.18),
+                                                foregroundColor: Colors.white,
+                                                minimumSize: const Size(38, 38),
+                                                padding: EdgeInsets.zero,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.mic_rounded,
+                                              ),
+                                              tooltip: 'Input Suara',
+                                            )
+                                          else
+                                            const SizedBox(width: 38),
                                         ],
                                       ),
                                       Row(
@@ -2719,6 +2972,74 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
                                         );
                                       }).toList(),
                                     ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            key: const Key(
+                                              'pick_schedule_button',
+                                            ),
+                                            onPressed: _isSaving
+                                                ? null
+                                                : _pickSchedule,
+                                            icon: const Icon(
+                                              Icons.calendar_today_outlined,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              _scheduledAt != null
+                                                  ? formatActivitySchedule(
+                                                      _scheduledAt!,
+                                                    )
+                                                  : 'Atur Jadwal (opsional)',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ),
+                                        if (_scheduledAt != null) ...[
+                                          const SizedBox(width: 6),
+                                          IconButton(
+                                            key: const Key(
+                                              'clear_schedule_button',
+                                            ),
+                                            tooltip: 'Hapus jadwal',
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 18,
+                                            ),
+                                            onPressed: () {
+                                              setState(() {
+                                                _scheduledAt = null;
+                                                _hourlyReminder = false;
+                                              });
+                                            },
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    if (_scheduledAt != null)
+                                      SwitchListTile(
+                                        key: const Key(
+                                          'hourly_reminder_switch',
+                                        ),
+                                        contentPadding: EdgeInsets.zero,
+                                        dense: true,
+                                        title: Text(
+                                          'Pengingat tiap jam',
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        value: _hourlyReminder,
+                                        onChanged: (value) {
+                                          setState(() {
+                                            _hourlyReminder = value;
+                                          });
+                                        },
+                                      ),
                                   ],
                                 ),
                               ),

@@ -3,25 +3,40 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import '../../../domain/entities/activity.dart';
+import '../../../domain/entities/ringtone_settings.dart';
 import '../../../domain/repositories/notification_service.dart';
+import 'ringtone_platform_service.dart';
 
 class LocalNotificationService implements NotificationService {
-  static const String channelId = 'activity_reminders';
+  static const int flagInsistent = 4; // android.app.Notification.FLAG_INSISTENT
+  static const int alarmTimeoutMs = 30 * 60 * 1000; // 30 menit auto-stop
+  static const String channelId = 'activity_reminders_v2_alarm';
   static const String channelName = 'Pengingat Aktivitas';
   static const String channelDescription =
-      'Notifikasi jadwal aktivitas dengan aksi cepat Selesai dan Tunda.';
-  static const String timerEndChannelId = 'activity_timer_end';
+      'Alarm jadwal aktivitas yang berbunyi sampai dimatikan (maks 30 menit).';
+  static const String timerEndChannelId = 'activity_timer_end_v2_alarm';
   static const String timerEndChannelName = 'Timer Selesai';
   static const String timerEndChannelDescription =
-      'Notifikasi otomatis saat durasi timer aktivitas berakhir.';
+      'Alarm otomatis saat durasi timer aktivitas berakhir (maks 30 menit).';
+  static const String hourlyChannelId = 'activity_hourly_v2_alarm';
+  static const String hourlyChannelName = 'Pengingat Per Jam';
+  static const String hourlyChannelDescription =
+      'Alarm pengingat berkala setiap jam untuk aktivitas terjadwal.';
   static const String iosCategoryId = 'activity_reminder';
+  static const String appChimeRawResource = 'activity_chime';
 
   final FlutterLocalNotificationsPlugin _plugin;
+  final RingtonePlatformService _ringtonePlatform;
+  RingtoneSettings _ringtoneSettings = const RingtoneSettings();
+  String? _customContentUri;
   bool _isInitialized = false;
   void Function(NotificationActionEvent event)? _onAction;
 
-  LocalNotificationService([FlutterLocalNotificationsPlugin? plugin])
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  LocalNotificationService([
+    FlutterLocalNotificationsPlugin? plugin,
+    RingtonePlatformService? ringtonePlatform,
+  ])  : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+        _ringtonePlatform = ringtonePlatform ?? RingtonePlatformService();
 
   void _handleResponse(NotificationResponse response) {
     final activityId = response.payload;
@@ -88,6 +103,18 @@ class LocalNotificationService implements NotificationService {
   }
 
   @override
+  Future<void> applyRingtoneSettings(RingtoneSettings settings) async {
+    _ringtoneSettings = settings;
+    if (settings.source == RingtoneSource.customFile &&
+        settings.hasCustomFile) {
+      _customContentUri =
+          await _ringtonePlatform.getContentUri(settings.customFilePath!);
+    } else {
+      _customContentUri = null;
+    }
+  }
+
+  @override
   Future<bool> requestPermissions() async {
     if (kIsWeb) {
       return false;
@@ -140,26 +167,61 @@ class LocalNotificationService implements NotificationService {
     }
   }
 
+  AndroidNotificationSound? _resolveAndroidSound() {
+    switch (_ringtoneSettings.source) {
+      case RingtoneSource.systemDefault:
+        return null;
+      case RingtoneSource.appChime:
+        return const RawResourceAndroidNotificationSound(appChimeRawResource);
+      case RingtoneSource.customFile:
+        if (_customContentUri != null && _customContentUri!.isNotEmpty) {
+          return UriAndroidNotificationSound(_customContentUri!);
+        }
+        return const RawResourceAndroidNotificationSound(appChimeRawResource);
+    }
+  }
+
   NotificationDetails _buildDetails({
-    required String channelId,
+    required String baseChannelId,
     required String channelName,
     required String channelDescription,
   }) {
+    final suffix = _ringtoneSettings.notificationChannelSuffix;
+    final resolvedChannelId = '${baseChannelId}_$suffix';
+    final androidSound = _resolveAndroidSound();
+
     final androidDetails = AndroidNotificationDetails(
-      channelId,
+      resolvedChannelId,
       channelName,
       channelDescription: channelDescription,
-      importance: Importance.high,
-      priority: Priority.high,
+      importance: Importance.max,
+      priority: Priority.max,
+      category: AndroidNotificationCategory.alarm,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+      playSound: true,
+      sound: androidSound,
+      ongoing: true,
+      autoCancel: false,
+      fullScreenIntent: true,
+      timeoutAfter: alarmTimeoutMs,
+      additionalFlags: Int32List.fromList(const [flagInsistent]),
       actions: const [
+        AndroidNotificationAction(
+          'dismiss',
+          'Matikan',
+          cancelNotification: true,
+          showsUserInterface: false,
+        ),
         AndroidNotificationAction(
           'complete',
           'Selesai',
+          cancelNotification: true,
           showsUserInterface: true,
         ),
         AndroidNotificationAction(
           'snooze',
           'Tunda 10 mnt',
+          cancelNotification: true,
           showsUserInterface: true,
         ),
       ],
@@ -233,7 +295,7 @@ class LocalNotificationService implements NotificationService {
       body: 'Target durasi ${activity.durationMinutes} menit.',
       scheduledAt: safeTime,
       details: _buildDetails(
-        channelId: channelId,
+        baseChannelId: channelId,
         channelName: channelName,
         channelDescription: channelDescription,
       ),
@@ -271,7 +333,7 @@ class LocalNotificationService implements NotificationService {
       body: 'Target durasi ${activity.durationMinutes} menit sudah tercapai.',
       scheduledAt: endAt,
       details: _buildDetails(
-        channelId: timerEndChannelId,
+        baseChannelId: timerEndChannelId,
         channelName: timerEndChannelName,
         channelDescription: timerEndChannelDescription,
       ),
@@ -285,5 +347,65 @@ class LocalNotificationService implements NotificationService {
       return;
     }
     await _plugin.cancel(id: timerEndNotificationIdForActivity(activityId));
+  }
+
+  @override
+  Future<void> scheduleHourlyReminders({
+    required Activity activity,
+    int maxCount = 24,
+  }) async {
+    await cancelHourlyReminders(activity.id, maxCount: maxCount);
+    final start = activity.scheduledAt;
+    if (start == null || !activity.hourlyReminder) {
+      return;
+    }
+    if (!_isInitialized) {
+      await initialize(onAction: _onAction);
+    }
+    if (!_isInitialized) {
+      return;
+    }
+
+    final now = DateTime.now();
+    final end = start.add(Duration(minutes: activity.durationMinutes));
+    final details = _buildDetails(
+      baseChannelId: hourlyChannelId,
+      channelName: hourlyChannelName,
+      channelDescription: hourlyChannelDescription,
+    );
+
+    var index = 0;
+    var cursor = start;
+    while (cursor.isBefore(end) && index < maxCount) {
+      if (cursor.isAfter(now)) {
+        final hh = cursor.hour.toString().padLeft(2, '0');
+        final mm = cursor.minute.toString().padLeft(2, '0');
+        await _zonedScheduleWithFallback(
+          id: hourlyReminderNotificationId(activity.id, index),
+          title: index == 0
+              ? 'Jadwal dimulai: ${activity.name}'
+              : 'Pengingat jam $hh:$mm: ${activity.name}',
+          body: 'Tetap fokus (${activity.durationMinutes} menit total).',
+          scheduledAt: cursor,
+          details: details,
+          payload: activity.id,
+        );
+      }
+      index++;
+      cursor = start.add(Duration(hours: index));
+    }
+  }
+
+  @override
+  Future<void> cancelHourlyReminders(
+    String activityId, {
+    int maxCount = 24,
+  }) async {
+    if (!_isInitialized) {
+      return;
+    }
+    for (var i = 0; i < maxCount; i++) {
+      await _plugin.cancel(id: hourlyReminderNotificationId(activityId, i));
+    }
   }
 }
