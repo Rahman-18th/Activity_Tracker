@@ -2,9 +2,11 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../domain/services/ai_coach_service.dart';
 import '../../../../domain/services/analytics_service.dart';
 import '../../../../domain/services/gamification_service.dart';
 import '../../activity/providers/activity_notifier.dart';
+import '../../ai/providers/ai_assistant_notifier.dart';
 import '../providers/analytics_notifier.dart';
 
 class AnalyticsPage extends ConsumerWidget {
@@ -73,6 +75,8 @@ class AnalyticsPage extends ConsumerWidget {
               ),
               const SizedBox(height: 20),
               _SummaryStrip(summary: summary, stats: stats),
+              const SizedBox(height: 20),
+              const _WeeklyRetrospectiveCard(),
               const SizedBox(height: 24),
               Text(
                 'Konsistensi 4 minggu',
@@ -96,6 +100,134 @@ class AnalyticsPage extends ConsumerWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _WeeklyRetrospectiveCard extends ConsumerWidget {
+  const _WeeklyRetrospectiveCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final brightness = Theme.of(context).brightness;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final localSummary = ref.watch(localWeeklyRetrospectiveProvider);
+    final aiState = ref.watch(aiRetrospectiveControllerProvider);
+    final activeSummary = aiState.aiResult ?? localSummary;
+    final isAi = activeSummary.source == RetrospectiveSource.ai;
+
+    return Container(
+      key: const Key('weekly_retrospective_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.cardSurface(brightness),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.cardBorder(brightness)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Retrospektif Mingguan',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppTheme.trackSurface(brightness),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  isAi ? 'AI Coach' : 'Ringkasan lokal',
+                  key: const Key('retrospective_source_badge'),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            activeSummary.headline,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...activeSummary.highlights.map(
+            (point) => Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '- ',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      point,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Saran: ${activeSummary.suggestion}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (activeSummary.fallbackNotice != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              activeSummary.fallbackNotice!,
+              key: const Key('retrospective_fallback_notice'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('generate_ai_retrospective_button'),
+            onPressed: aiState.isLoading
+                ? null
+                : () => ref
+                    .read(aiRetrospectiveControllerProvider.notifier)
+                    .requestRetrospective(),
+            icon: aiState.isLoading
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_awesome_outlined, size: 18),
+            label: Text(
+              aiState.isLoading ? 'Menganalisis...' : 'Analisis AI',
+            ),
+          ),
+        ],
       ),
     );
   }

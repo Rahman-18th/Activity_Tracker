@@ -51,6 +51,7 @@ dependencies:
   latlong2: ^0.10.1
   geolocator: ^14.0.1
   pedometer: ^4.2.0
+  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:

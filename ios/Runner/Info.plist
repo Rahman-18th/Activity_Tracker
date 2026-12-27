@@ -8,6 +8,10 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Activity Tracker</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Dibutuhkan untuk merekam suara saat menambahkan aktivitas dengan input suara.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Dibutuhkan untuk mengubah ucapan menjadi teks aktivitas.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

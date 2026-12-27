@@ -15,6 +15,7 @@ import '../../settings/providers/energy_profile_notifier.dart';
 import '../providers/activity_notifier.dart';
 import '../widgets/animated_hourglass.dart';
 import '../widgets/micro_mission_sheet.dart';
+import '../widgets/voice_input_sheet.dart';
 
 enum _ActivityMenuAction { shrink, defer, edit, delete }
 
@@ -186,6 +187,12 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
       builder: (_) {
         return _ActivityFormSheet(
           activityToEdit: activityToEdit,
+          onOpenVoiceInput: activityToEdit == null
+              ? () {
+                  Navigator.of(context).pop();
+                  showVoiceInputSheet(context);
+                }
+              : null,
           onSave: (
             name,
             duration,
@@ -2449,6 +2456,7 @@ class _EmptyStateView extends StatelessWidget {
 
 class _ActivityFormSheet extends StatefulWidget {
   final Activity? activityToEdit;
+  final VoidCallback? onOpenVoiceInput;
   final Future<bool> Function(
     String name,
     int durationMinutes,
@@ -2459,6 +2467,7 @@ class _ActivityFormSheet extends StatefulWidget {
 
   const _ActivityFormSheet({
     required this.activityToEdit,
+    this.onOpenVoiceInput,
     required this.onSave,
   });
 
@@ -2658,7 +2667,28 @@ class _ActivityFormSheetState extends State<_ActivityFormSheet> {
                                               ),
                                             ),
                                           ),
-                                          const SizedBox(width: 38),
+                                          if (widget.onOpenVoiceInput != null)
+                                            IconButton(
+                                              key: const Key(
+                                                'voice_input_button',
+                                              ),
+                                              onPressed: _isSaving
+                                                  ? null
+                                                  : widget.onOpenVoiceInput,
+                                              style: IconButton.styleFrom(
+                                                backgroundColor: Colors.white
+                                                    .withValues(alpha: 0.18),
+                                                foregroundColor: Colors.white,
+                                                minimumSize: const Size(38, 38),
+                                                padding: EdgeInsets.zero,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.mic_rounded,
+                                              ),
+                                              tooltip: 'Input Suara',
+                                            )
+                                          else
+                                            const SizedBox(width: 38),
                                         ],
                                       ),
                                       Row(

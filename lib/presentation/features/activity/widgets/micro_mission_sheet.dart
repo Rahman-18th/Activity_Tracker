@@ -5,11 +5,18 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../domain/entities/activity.dart';
 import '../../../../domain/services/micro_mission_service.dart';
+import '../../ai/providers/ai_assistant_notifier.dart';
 import '../providers/activity_notifier.dart';
 
-/// Provider opsional untuk generator misi mikro AI (akan dihubungkan ke Edge Function di M3.3).
+/// Provider opsional untuk generator misi mikro AI (terhubung ke Edge Function M3.3 bila login).
 final microMissionAiGeneratorProvider =
-    Provider<MicroMissionAiGenerator?>((ref) => null);
+    Provider<MicroMissionAiGenerator?>((ref) {
+  final remote = ref.watch(aiAssistantRepositoryProvider);
+  if (remote == null) {
+    return null;
+  }
+  return ref.watch(aiAssistantCoordinatorProvider);
+});
 
 Future<void> showMicroMissionSheet(
   BuildContext context, {

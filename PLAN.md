@@ -156,10 +156,10 @@
 - [x] **Verifikasi M3.2:** Unit test & widget test trigger `deferCount`, template 2 menit, dan migrasi Drift v6→v7 lulus; `flutter analyze --no-pub` (`No issues found!`) dan `flutter test --no-pub` (124/124 lulus).
 
 ### M3.3 — Voice-First AI Input & AI Coach (via Supabase Edge Functions)
-- [ ] **3.3.1** Deploy Supabase Edge Function (Deno) sebagai proxy aman ke LLM (Gemini Free Tier) dengan rate-limiting per user.
-- [ ] **3.3.2** Integrasikan input suara (`speech_to_text`) di client -> kirim transkrip ke Edge Function -> tampilkan preview aktivitas terstruktur untuk dikonfirmasi user sebelum disimpan.
-- [ ] **3.3.3** Tambahkan ringkasan **AI Retrospective Mingguan** di Analytics Dashboard.
-- [ ] **Verifikasi M3.3:** Test parsing fallback jika offline/rate-limit terlampaui; pastikan tidak ada API key AI di kode Flutter.
+- [ ] **3.3.1** Deploy Supabase Edge Function (Deno) sebagai proxy aman ke LLM (Gemini Free Tier) dengan rate-limiting per user. *(Kode siap di `supabase/functions/ai-activity-assistant/index.ts` + migrasi `0006_ai_rate_limits.sql`; menunggu `0006` dijalankan, `GEMINI_API_KEY` diset di Supabase Secrets, dan `supabase functions deploy ai-activity-assistant`)*
+- [x] **3.3.2** Integrasikan input suara (`speech_to_text`) di client -> kirim transkrip ke Edge Function -> tampilkan preview aktivitas terstruktur untuk dikonfirmasi user sebelum disimpan. *(`DeviceSpeechInputService`, `VoiceActivityParser` fallback lokal, `showVoiceInputSheet`, tombol mikrofon di form tambah aktivitas, izin Android `RECORD_AUDIO` + `<queries>` & iOS `Info.plist`)*
+- [x] **3.3.3** Tambahkan ringkasan **AI Retrospective Mingguan** di Analytics Dashboard. *(`AiCoachService`, `AiAssistantCoordinator`, `_WeeklyRetrospectiveCard` di `AnalyticsPage` dengan fallback ringkasan lokal jujur; ikut menghubungkan `microMissionAiGeneratorProvider` M3.2 saat user login)*
+- [x] **Verifikasi M3.3:** Test parsing fallback offline/rate-limit (429) & widget test lulus; tidak ada API key AI di `lib/`; `flutter analyze --no-pub` (`No issues found!`) dan `flutter test --no-pub` (134/134 lulus).
 
 ---
 
