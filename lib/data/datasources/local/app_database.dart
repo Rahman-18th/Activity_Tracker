@@ -173,7 +173,7 @@ class TrackingDao extends DatabaseAccessor<AppDatabase> with _$TrackingDaoMixin 
   }
 
   Future<int> upsertSession(TrackingSessionsCompanion session) =>
-      into(trackingSessions).insert(session, mode: InsertMode.insertOrReplace);
+      into(trackingSessions).insertOnConflictUpdate(session);
 
   Future<int> insertRoutePoint(RoutePointsCompanion point) =>
       into(routePoints).insert(point);

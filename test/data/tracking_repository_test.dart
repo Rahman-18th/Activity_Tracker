@@ -62,6 +62,19 @@ void main() {
     expect(detailed?.points.first.latitude, -6.2000);
     expect(detailed?.points.last.altitudeMeters, 35.0);
 
+    // Regresi SQLite: saveSession berulang (update jarak/finish) tidak boleh
+    // menghapus route_points karena ON DELETE CASCADE dari insertOrReplace.
+    await repo.saveSession(
+      session.copyWith(
+        distanceMeters: 3000.0,
+        steps: 3800,
+        updatedAt: startedAt.add(const Duration(minutes: 30)),
+      ),
+    );
+    final afterUpdate = await repo.getSessionWithPoints('trk-1');
+    expect(afterUpdate?.distanceMeters, 3000.0);
+    expect(afterUpdate?.points.length, 2);
+
     await repo.deleteSession('trk-1');
     expect(await repo.getSessions(), isEmpty);
     expect(await db.trackingDao.getPointsForSession('trk-1'), isEmpty);

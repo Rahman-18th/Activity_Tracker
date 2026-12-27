@@ -91,6 +91,36 @@ void main() {
       expect(TrackingMetricsService.formatPace(null), '--:--');
       expect(TrackingMetricsService.formatDistanceKm(450), '450 m');
       expect(TrackingMetricsService.formatDistanceKm(2345), '2.35 km');
+
+      final speed = TrackingMetricsService.computeAverageSpeedKmh(
+        distanceMeters: 3000,
+        elapsedSeconds: 1800,
+      );
+      expect(speed, closeTo(6.0, 0.01));
+      expect(TrackingMetricsService.formatSpeedKmh(speed), '6.0 km/j');
+      expect(TrackingMetricsService.formatSpeedKmh(null), '--');
+
+      expect(TrackingMetricsService.formatStoryDuration(5400), '1h 30m');
+      expect(TrackingMetricsService.formatStoryDuration(1455), '24m 15s');
+      expect(TrackingMetricsService.formatStoryDuration(45), '45s');
+    });
+
+    test('projectRouteToUnitBox memetakan rute ke [0, 1] sambil menjaga rasio',
+        () {
+      final t = DateTime.utc(2026, 12, 27, 7, 0);
+      final points = [
+        RoutePoint(latitude: -6.2000, longitude: 106.8000, timestamp: t),
+        RoutePoint(latitude: -6.2010, longitude: 106.8020, timestamp: t),
+        RoutePoint(latitude: -6.2020, longitude: 106.8010, timestamp: t),
+      ];
+      final projected = TrackingMetricsService.projectRouteToUnitBox(points);
+      expect(projected.length, 3);
+      for (final p in projected) {
+        expect(p.x, inInclusiveRange(0.0, 1.0));
+        expect(p.y, inInclusiveRange(0.0, 1.0));
+      }
+      // Titik paling utara (lat tertinggi) harus berada lebih atas (y lebih kecil).
+      expect(projected.first.y, lessThan(projected.last.y));
     });
   });
 

@@ -7,7 +7,9 @@ import '../../presentation/features/analytics/pages/analytics_page.dart';
 import '../../presentation/features/auth/pages/auth_page.dart';
 import '../../presentation/features/auth/providers/auth_notifier.dart';
 import '../../presentation/features/settings/pages/settings_page.dart';
+import '../../presentation/features/tracking/pages/tracking_detail_page.dart';
 import '../../presentation/features/tracking/pages/tracking_page.dart';
+import '../../presentation/features/tracking/pages/tracking_share_page.dart';
 
 String? resolveAuthRedirect({
   required String location,
@@ -148,6 +150,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _buildSmoothPage(
           key: state.pageKey,
           child: const TrackingPage(),
+        ),
+      ),
+      GoRoute(
+        path: '/tracking/:id',
+        pageBuilder: (context, state) => _buildSmoothPage(
+          key: state.pageKey,
+          child: TrackingDetailPage(
+            sessionId: state.pathParameters['id']!,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/tracking/:id/share',
+        pageBuilder: (context, state) => _buildSmoothPage(
+          key: state.pageKey,
+          beginOffset: const Offset(0, 0.08),
+          child: TrackingSharePage(
+            sessionId: state.pathParameters['id']!,
+          ),
         ),
       ),
     ],

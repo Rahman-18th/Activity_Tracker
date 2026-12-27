@@ -72,6 +72,7 @@ void main() {
           appDatabaseProvider.overrideWithValue(testDb),
           locationServiceProvider.overrideWithValue(fakeLocation),
           stepCounterServiceProvider.overrideWithValue(fakeSteps),
+          activityRecognitionRequesterProvider.overrideWithValue(() async {}),
           trackingMapBuilderProvider.overrideWithValue(
             (context, points, controller) => Container(
               key: const Key('fake_map'),

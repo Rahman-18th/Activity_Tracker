@@ -1,12 +1,17 @@
 package com.rahman18th.activity_tracker
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -15,11 +20,21 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.rahman18th.activity_tracker/ringtone"
+    private val permissionsChannelName = "com.rahman18th.activity_tracker/permissions"
+    private val reqActivityRecognition = 4102
+    private var pendingActivityPermissionResult: MethodChannel.Result? = null
     private var mediaPlayer: MediaPlayer? = null
     private var defaultRingtone: Ringtone? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, permissionsChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestActivityRecognition" -> handleActivityRecognitionRequest(result)
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -185,7 +200,46 @@ class MainActivity : FlutterActivity() {
         defaultRingtone = null
     }
 
+    private fun handleActivityRecognitionRequest(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.success(true)
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACTIVITY_RECOGNITION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            result.success(true)
+            return
+        }
+        pendingActivityPermissionResult?.success(false)
+        pendingActivityPermissionResult = result
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.ACTIVITY_RECOGNITION),
+            reqActivityRecognition,
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (requestCode == reqActivityRecognition) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingActivityPermissionResult?.success(granted)
+            pendingActivityPermissionResult = null
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun onDestroy() {
+        pendingActivityPermissionResult?.success(false)
+        pendingActivityPermissionResult = null
         stopActivePreview()
         super.onDestroy()
     }

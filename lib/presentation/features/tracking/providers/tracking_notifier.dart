@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../data/datasources/local/geolocator_location_service.dart';
 import '../../../../data/datasources/local/pedometer_step_counter_service.dart';
@@ -26,9 +28,30 @@ final stepCounterServiceProvider = Provider<StepCounterService>((ref) {
   return PedometerStepCounterService();
 });
 
+final activityRecognitionRequesterProvider =
+    Provider<Future<void> Function()>((ref) {
+  return () async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    try {
+      await const MethodChannel('com.rahman18th.activity_tracker/permissions')
+          .invokeMethod<bool>('requestActivityRecognition');
+    } catch (_) {
+      // Tetap lanjutkan GPS tracking bila izin langkah gagal/ditolak.
+    }
+  };
+});
+
 final trackingSessionsProvider = StreamProvider<List<TrackingSession>>((ref) {
   final repo = ref.watch(trackingRepositoryProvider);
   return repo.watchSessions();
+});
+
+final trackingSessionDetailProvider =
+    FutureProvider.family<TrackingSession?, String>((ref, id) {
+  final repo = ref.watch(trackingRepositoryProvider);
+  return repo.getSessionWithPoints(id);
 });
 
 class ActiveTrackingState {
@@ -221,6 +244,7 @@ class ActiveTrackingController extends Notifier<ActiveTrackingState> {
       );
       return false;
     }
+    await ref.read(activityRecognitionRequesterProvider)();
 
     final nowUtc = DateTime.now().toUtc();
     final trimmedTitle = title.trim();

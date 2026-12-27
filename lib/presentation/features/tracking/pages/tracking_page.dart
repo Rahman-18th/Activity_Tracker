@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_formatter.dart';
@@ -174,6 +175,14 @@ class _TrackingPageState extends ConsumerState<TrackingPage>
       SnackBar(
         content: Text(
           'Sesi "${completed.title}" disimpan (${TrackingMetricsService.formatDistanceKm(completed.distanceMeters)})',
+        ),
+        action: SnackBarAction(
+          label: 'Lihat Hasil',
+          onPressed: () {
+            if (mounted) {
+              context.push('/tracking/${completed.id}');
+            }
+          },
         ),
       ),
     );
@@ -423,11 +432,12 @@ class _TrackingPageState extends ConsumerState<TrackingPage>
                 );
               }
 
-              return Container(
-                decoration: BoxDecoration(
-                  color: AppTheme.cardSurface(brightness),
+              return Material(
+                color: AppTheme.cardSurface(brightness),
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppTheme.cardBorder(brightness)),
+                  side: BorderSide(color: AppTheme.cardBorder(brightness)),
                 ),
                 child: Column(
                   children: List.generate(sessions.length, (index) {
@@ -446,6 +456,7 @@ class _TrackingPageState extends ConsumerState<TrackingPage>
                       children: [
                         ListTile(
                           key: Key('tracking_session_${session.id}'),
+                          onTap: () => context.push('/tracking/${session.id}'),
                           leading: Icon(
                             Icons.route_rounded,
                             color: colorScheme.primary,
@@ -460,12 +471,20 @@ class _TrackingPageState extends ConsumerState<TrackingPage>
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
-                          trailing: IconButton(
-                            tooltip: 'Hapus sesi',
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () => ref
-                                .read(activeTrackingControllerProvider.notifier)
-                                .deleteSession(session.id),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.chevron_right_rounded, size: 20),
+                              IconButton(
+                                tooltip: 'Hapus sesi',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => ref
+                                    .read(
+                                      activeTrackingControllerProvider.notifier,
+                                    )
+                                    .deleteSession(session.id),
+                              ),
+                            ],
                           ),
                         ),
                         if (index < sessions.length - 1)
