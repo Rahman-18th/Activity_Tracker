@@ -55,6 +55,11 @@ class NotificationController {
               activity: target,
               scheduledAt: nextTime,
             );
+      case NotificationQuickAction.dismiss:
+        final service = _ref.read(notificationServiceProvider);
+        await service.cancelTimerEndNotification(target.id);
+        await service.cancelReminder(target.id);
+        await service.cancelHourlyReminders(target.id);
     }
   }
 

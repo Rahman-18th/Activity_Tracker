@@ -8,18 +8,20 @@ import '../../../domain/repositories/notification_service.dart';
 import 'ringtone_platform_service.dart';
 
 class LocalNotificationService implements NotificationService {
-  static const String channelId = 'activity_reminders';
+  static const int flagInsistent = 4; // android.app.Notification.FLAG_INSISTENT
+  static const int alarmTimeoutMs = 30 * 60 * 1000; // 30 menit auto-stop
+  static const String channelId = 'activity_reminders_v2_alarm';
   static const String channelName = 'Pengingat Aktivitas';
   static const String channelDescription =
-      'Notifikasi jadwal aktivitas dengan aksi cepat Selesai dan Tunda.';
-  static const String timerEndChannelId = 'activity_timer_end';
+      'Alarm jadwal aktivitas yang berbunyi sampai dimatikan (maks 30 menit).';
+  static const String timerEndChannelId = 'activity_timer_end_v2_alarm';
   static const String timerEndChannelName = 'Timer Selesai';
   static const String timerEndChannelDescription =
-      'Notifikasi otomatis saat durasi timer aktivitas berakhir.';
-  static const String hourlyChannelId = 'activity_hourly';
+      'Alarm otomatis saat durasi timer aktivitas berakhir (maks 30 menit).';
+  static const String hourlyChannelId = 'activity_hourly_v2_alarm';
   static const String hourlyChannelName = 'Pengingat Per Jam';
   static const String hourlyChannelDescription =
-      'Pengingat berkala setiap jam untuk aktivitas yang dijadwalkan.';
+      'Alarm pengingat berkala setiap jam untuk aktivitas terjadwal.';
   static const String iosCategoryId = 'activity_reminder';
   static const String appChimeRawResource = 'activity_chime';
 
@@ -192,19 +194,34 @@ class LocalNotificationService implements NotificationService {
       resolvedChannelId,
       channelName,
       channelDescription: channelDescription,
-      importance: Importance.high,
-      priority: Priority.high,
+      importance: Importance.max,
+      priority: Priority.max,
+      category: AndroidNotificationCategory.alarm,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
       playSound: true,
       sound: androidSound,
+      ongoing: true,
+      autoCancel: false,
+      fullScreenIntent: true,
+      timeoutAfter: alarmTimeoutMs,
+      additionalFlags: Int32List.fromList(const [flagInsistent]),
       actions: const [
+        AndroidNotificationAction(
+          'dismiss',
+          'Matikan',
+          cancelNotification: true,
+          showsUserInterface: false,
+        ),
         AndroidNotificationAction(
           'complete',
           'Selesai',
+          cancelNotification: true,
           showsUserInterface: true,
         ),
         AndroidNotificationAction(
           'snooze',
           'Tunda 10 mnt',
+          cancelNotification: true,
           showsUserInterface: true,
         ),
       ],

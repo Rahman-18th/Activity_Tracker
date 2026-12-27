@@ -77,12 +77,33 @@ class MainActivity : FlutterActivity() {
 
     private fun buildSharedRingtoneUri(path: String): String? {
         return try {
-            val file = File(path)
-            if (!file.exists()) return null
+            val sourceFile = File(path)
+            if (!sourceFile.exists()) return null
+            val sharedDir = File(filesDir, "ringtones")
+            if (!sharedDir.exists()) {
+                sharedDir.mkdirs()
+            }
+            val sharedCanonicalDir = sharedDir.canonicalPath
+            val targetFile = if (sourceFile.canonicalPath.startsWith(sharedCanonicalDir)) {
+                sourceFile
+            } else {
+                // Migrasi otomatis file lama dari app_flutter/ringtones ke files/ringtones
+                // agar cocok dengan <files-path path="ringtones/" /> pada FileProvider.
+                val migrated = File(sharedDir, sourceFile.name)
+                if (!migrated.exists() || migrated.length() != sourceFile.length()) {
+                    sourceFile.copyTo(migrated, overwrite = true)
+                }
+                migrated
+            }
             val authority = "$packageName.fileprovider"
-            val uri = FileProvider.getUriForFile(this, authority, file)
+            val uri = FileProvider.getUriForFile(this, authority, targetFile)
             grantUriPermission(
                 "com.android.systemui",
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+            grantUriPermission(
+                "android",
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
@@ -129,7 +150,7 @@ class MainActivity : FlutterActivity() {
         val player = MediaPlayer().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )

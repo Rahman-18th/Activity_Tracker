@@ -69,8 +69,10 @@ class RingtonePlatformService {
     required String sourcePath,
     required String fileName,
   }) async {
-    final appDir = await getApplicationDocumentsDirectory();
-    final ringtonesDir = Directory(p.join(appDir.path, 'ringtones'));
+    final baseDir = (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        ? await getApplicationSupportDirectory()
+        : await getApplicationDocumentsDirectory();
+    final ringtonesDir = Directory(p.join(baseDir.path, 'ringtones'));
     if (!await ringtonesDir.exists()) {
       await ringtonesDir.create(recursive: true);
     }

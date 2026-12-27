@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../domain/entities/tracking_session.dart';
+import '../../../../domain/repositories/location_service.dart';
 import '../../../../domain/services/activity_timer.dart';
 import '../../../../domain/services/elevation_service.dart';
 import '../../../../domain/services/tracking_metrics_service.dart';
@@ -36,11 +37,18 @@ class _TrackingPageState extends ConsumerState<TrackingPage>
   final MapController _mapController = MapController();
   Timer? _ticker;
   int _lastPointCount = 0;
+  RoutePoint? _userLocation;
+  bool _isLocatingUser = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(trackingMapBuilderProvider) == null) {
+        _locateUser(showFeedback: false);
+      }
+    });
   }
 
   @override
@@ -84,11 +92,76 @@ class _TrackingPageState extends ConsumerState<TrackingPage>
         .startSession(title: title);
   }
 
+  Future<void> _locateUser({required bool showFeedback}) async {
+    if (_isLocatingUser) {
+      return;
+    }
+    setState(() => _isLocatingUser = true);
+    try {
+      final locationService = ref.read(locationServiceProvider);
+      final status = await locationService.ensurePermission();
+      if (!mounted) {
+        return;
+      }
+      if (status != LocationAccessStatus.granted) {
+        if (showFeedback) {
+          final message = switch (status) {
+            LocationAccessStatus.serviceDisabled =>
+              'GPS perangkat mati. Aktifkan layanan lokasi dulu.',
+            LocationAccessStatus.denied =>
+              'Izin lokasi ditolak. Izinkan akses lokasi agar peta mengikuti HP kamu.',
+            LocationAccessStatus.deniedForever =>
+              'Izin lokasi ditolak permanen. Aktifkan lewat Pengaturan aplikasi.',
+            LocationAccessStatus.granted => '',
+          };
+          if (message.isNotEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(message)),
+            );
+          }
+        }
+        return;
+      }
+
+      final point = await locationService.getCurrentPoint();
+      if (!mounted) {
+        return;
+      }
+      if (point == null) {
+        if (showFeedback) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Sinyal GPS belum terbaca. Coba di area terbuka lalu tekan target lagi.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      setState(() => _userLocation = point);
+      _mapController.move(
+        LatLng(point.latitude, point.longitude),
+        16,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLocatingUser = false);
+      }
+    }
+  }
+
   void _recenterMap(List<RoutePoint> points) {
-    final target = points.isEmpty
-        ? _defaultCenter
-        : LatLng(points.last.latitude, points.last.longitude);
-    _mapController.move(target, 16);
+    if (points.isNotEmpty) {
+      final latest = points.last;
+      _mapController.move(
+        LatLng(latest.latitude, latest.longitude),
+        _mapController.camera.zoom < 15 ? 16 : _mapController.camera.zoom,
+      );
+      return;
+    }
+    _locateUser(showFeedback: true);
   }
 
   Future<void> _finishSession() async {
@@ -171,6 +244,7 @@ class _TrackingPageState extends ConsumerState<TrackingPage>
                         ? customMapBuilder(context, livePoints, _mapController)
                         : _OpenStreetMapView(
                             points: livePoints,
+                            userLocation: _userLocation,
                             mapController: _mapController,
                             defaultCenter: _defaultCenter,
                           ),
@@ -213,9 +287,19 @@ class _TrackingPageState extends ConsumerState<TrackingPage>
                         elevation: 2,
                         child: IconButton(
                           key: const Key('tracking_recenter_button'),
-                          tooltip: 'Pusatkan ke lokasi terbaru',
-                          icon: const Icon(Icons.my_location_rounded),
-                          onPressed: () => _recenterMap(livePoints),
+                          tooltip: 'Pusatkan ke lokasi HP',
+                          icon: _isLocatingUser
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.my_location_rounded),
+                          onPressed: _isLocatingUser
+                              ? null
+                              : () => _recenterMap(livePoints),
                         ),
                       ),
                     ),
@@ -405,11 +489,13 @@ class _TrackingPageState extends ConsumerState<TrackingPage>
 
 class _OpenStreetMapView extends StatelessWidget {
   final List<RoutePoint> points;
+  final RoutePoint? userLocation;
   final MapController mapController;
   final LatLng defaultCenter;
 
   const _OpenStreetMapView({
     required this.points,
+    required this.userLocation,
     required this.mapController,
     required this.defaultCenter,
   });
@@ -419,13 +505,17 @@ class _OpenStreetMapView extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final routeCoords =
         points.map((p) => LatLng(p.latitude, p.longitude)).toList();
-    final center = routeCoords.isEmpty ? defaultCenter : routeCoords.last;
+    final center = routeCoords.isNotEmpty
+        ? routeCoords.last
+        : (userLocation != null
+            ? LatLng(userLocation!.latitude, userLocation!.longitude)
+            : defaultCenter);
 
     return FlutterMap(
       mapController: mapController,
       options: MapOptions(
         initialCenter: center,
-        initialZoom: routeCoords.isEmpty ? 13 : 16,
+        initialZoom: (routeCoords.isEmpty && userLocation == null) ? 13 : 16,
       ),
       children: [
         TileLayer(
@@ -439,6 +529,23 @@ class _OpenStreetMapView extends StatelessWidget {
                 points: routeCoords,
                 strokeWidth: 5,
                 color: colorScheme.primary,
+              ),
+            ],
+          ),
+        if (routeCoords.isEmpty && userLocation != null)
+          MarkerLayer(
+            markers: [
+              Marker(
+                point: LatLng(userLocation!.latitude, userLocation!.longitude),
+                width: 22,
+                height: 22,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                  ),
+                ),
               ),
             ],
           ),

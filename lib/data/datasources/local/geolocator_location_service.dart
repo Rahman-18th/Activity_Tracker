@@ -50,7 +50,12 @@ class GeolocatorLocationService implements LocationService {
       );
       return _mapPosition(pos);
     } catch (_) {
-      return null;
+      try {
+        final lastKnown = await Geolocator.getLastKnownPosition();
+        return lastKnown == null ? null : _mapPosition(lastKnown);
+      } catch (_) {
+        return null;
+      }
     }
   }
 

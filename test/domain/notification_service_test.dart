@@ -1,4 +1,5 @@
 import 'package:activity_tracker/data/datasources/local/app_database.dart';
+import 'package:activity_tracker/data/datasources/local/local_notification_service.dart';
 import 'package:activity_tracker/domain/entities/activity.dart';
 import 'package:activity_tracker/domain/entities/ringtone_settings.dart';
 import 'package:activity_tracker/domain/repositories/notification_service.dart';
@@ -78,7 +79,7 @@ void main() {
     expect(id1, isNot(equals(id3)));
   });
 
-  test('NotificationQuickAction mem-parse complete dan snooze', () {
+  test('NotificationQuickAction mem-parse complete, snooze, dan dismiss', () {
     expect(
       NotificationQuickAction.fromActionId('complete'),
       NotificationQuickAction.complete,
@@ -87,8 +88,51 @@ void main() {
       NotificationQuickAction.fromActionId('snooze'),
       NotificationQuickAction.snooze,
     );
+    expect(
+      NotificationQuickAction.fromActionId('dismiss'),
+      NotificationQuickAction.dismiss,
+    );
     expect(NotificationQuickAction.fromActionId('lainnya'), isNull);
     expect(NotificationQuickAction.fromActionId(null), isNull);
+    expect(LocalNotificationService.flagInsistent, 4);
+    expect(LocalNotificationService.alarmTimeoutMs, 30 * 60 * 1000);
+  });
+
+  test('aksi cepat Matikan membatalkan alarm tanpa menandai aktivitas selesai',
+      () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final fakeNotifications = _FakeNotificationService();
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        notificationServiceProvider.overrideWithValue(fakeNotifications),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await db.close();
+    });
+
+    await container.read(activityNotifierProvider.future);
+    await container
+        .read(activityNotifierProvider.notifier)
+        .addActivity('Alarm Berjalan', 5);
+    final activity = (await container.read(activityNotifierProvider.future)).first;
+
+    final controller = container.read(notificationControllerProvider);
+    await controller.initialize();
+    await controller.handleAction(
+      NotificationActionEvent(
+        activityId: activity.id,
+        action: NotificationQuickAction.dismiss,
+      ),
+    );
+
+    final afterDismiss =
+        (await container.read(activityNotifierProvider.future)).first;
+    expect(afterDismiss.isDone, isFalse);
+    expect(fakeNotifications.cancelledTimerEndIds, [activity.id]);
+    expect(fakeNotifications.cancelledIds, [activity.id]);
   });
 
   test('aksi cepat Selesai menandai aktivitas done dan Tunda menjadwalkan +10 menit',

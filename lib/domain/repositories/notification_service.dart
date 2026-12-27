@@ -3,7 +3,8 @@ import '../entities/ringtone_settings.dart';
 
 enum NotificationQuickAction {
   complete,
-  snooze;
+  snooze,
+  dismiss;
 
   static NotificationQuickAction? fromActionId(String? actionId) {
     switch (actionId) {
@@ -11,6 +12,8 @@ enum NotificationQuickAction {
         return NotificationQuickAction.complete;
       case 'snooze':
         return NotificationQuickAction.snooze;
+      case 'dismiss':
+        return NotificationQuickAction.dismiss;
       default:
         return null;
     }
