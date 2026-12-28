@@ -2,7 +2,7 @@
 
 **Terakhir diperbarui:** 28 Desember 2026  
 **Pengembang:** Rahman-18th  
-**Kontak:** [GANTI_DENGAN_EMAIL_KONTAK]
+**Kontak:** rahmanaghnan5@gmail.com
 
 > Catatan: dokumen ini adalah draf kebijakan privasi untuk di-host (misalnya lewat GitHub Pages) sebelum publikasi ke Google Play Store atau Apple App Store. Ganti alamat email kontak sebelum dipublikasikan.
 
