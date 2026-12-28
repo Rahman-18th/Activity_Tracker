@@ -52,6 +52,15 @@ class _FakeAuthRepository implements AuthRepository {
     _controller.add(null);
   }
 
+  int deleteAccountCalls = 0;
+
+  @override
+  Future<void> deleteAccount() async {
+    deleteAccountCalls++;
+    _user = null;
+    _controller.add(null);
+  }
+
   Future<void> dispose() => _controller.close();
 }
 
@@ -184,5 +193,48 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('auth_info_text')), findsOneWidget);
+  });
+
+  testWidgets(
+      'konfirmasi hapus akun memanggil deleteAccount dan kembali ke /auth',
+      (tester) async {
+    final fakeAuth = _FakeAuthRepository();
+    addTearDown(fakeAuth.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(testDb),
+          authRepositoryProvider.overrideWithValue(fakeAuth),
+        ],
+        child: const MyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('auth_email_field')),
+      'rahman@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('auth_password_field')),
+      'secret123',
+    );
+    await tester.tap(find.byKey(const Key('auth_submit_button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settings_button')));
+    await tester.pumpAndSettle();
+
+    final deleteTile = find.byKey(const Key('delete_account_tile'));
+    await tester.ensureVisible(deleteTile);
+    await tester.tap(deleteTile);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('confirm_delete_account_button')));
+    await tester.pumpAndSettle();
+
+    expect(fakeAuth.deleteAccountCalls, 1);
+    expect(find.byKey(const Key('auth_submit_button')), findsOneWidget);
   });
 }

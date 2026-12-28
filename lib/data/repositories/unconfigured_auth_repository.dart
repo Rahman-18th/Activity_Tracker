@@ -34,4 +34,11 @@ class UnconfiguredAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {}
+
+  @override
+  Future<void> deleteAccount() async {
+    throw const AuthFailure(
+      'Supabase belum dikonfigurasi. Tidak ada akun cloud untuk dihapus.',
+    );
+  }
 }

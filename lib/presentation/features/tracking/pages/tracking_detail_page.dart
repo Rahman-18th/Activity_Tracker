@@ -219,6 +219,10 @@ class _FittedRouteMap extends StatelessWidget {
           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
           userAgentPackageName: 'com.rahman18th.activity_tracker',
         ),
+        SimpleAttributionLayer.singleLink(
+          text: '© OpenStreetMap contributors',
+          alignment: Alignment.bottomLeft,
+        ),
         PolylineLayer(
           polylines: [
             Polyline(

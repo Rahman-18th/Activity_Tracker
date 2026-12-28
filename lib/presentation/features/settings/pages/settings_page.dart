@@ -102,6 +102,56 @@ class SettingsPage extends ConsumerWidget {
     );
   }
 
+  Future<void> _confirmDeleteAccount(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Hapus Akun Permanen?'),
+          content: const Text(
+            'Akun Supabase beserta seluruh aktivitas, profil, dan riwayat tracking yang tersinkron di cloud akan dihapus permanen. Data lokal di perangkat tetap tersimpan sampai aplikasi dihapus.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              key: const Key('confirm_delete_account_button'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Hapus Akun'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+    final ok = await ref.read(authStateProvider.notifier).deleteAccount();
+    if (!context.mounted) {
+      return;
+    }
+    if (!ok) {
+      final error = ref.read(authStateProvider).errorMessage ??
+          'Gagal menghapus akun. Silakan coba lagi.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error)),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Akun cloud berhasil dihapus.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeModeAsync = ref.watch(themeModeProvider);
@@ -157,6 +207,23 @@ class SettingsPage extends ConsumerWidget {
                     : () => ref.read(syncControllerProvider.notifier).syncNow(),
                 child: const Text('Sinkron'),
               ),
+            ),
+            ListTile(
+              key: const Key('delete_account_tile'),
+              leading: Icon(
+                Icons.delete_forever_outlined,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              title: Text(
+                'Hapus Akun',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              subtitle: const Text(
+                'Hapus akun Supabase dan seluruh data cloud secara permanen',
+              ),
+              onTap: authState.isSubmitting
+                  ? null
+                  : () => _confirmDeleteAccount(context, ref),
             ),
           ] else
             ListTile(

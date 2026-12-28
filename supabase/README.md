@@ -60,3 +60,9 @@ supabase functions deploy ai-activity-assistant
 ```
 Opsional: `GEMINI_MODEL` (default `gemini-2.0-flash`) dan `AI_RATE_LIMIT_PER_HOUR` (default `20`).
 Jika Edge Function belum di-deploy atau perangkat offline, aplikasi otomatis memakai **parser lokal** dan **ringkasan mingguan lokal**.
+
+## 7. Deploy Edge Function Hapus Akun (Wajib untuk Rilis Store)
+Agar tombol **Hapus Akun** di halaman Pengaturan bisa menghapus akun dan seluruh data cloud (`ON DELETE CASCADE`):
+```powershell
+supabase functions deploy delete-account
+```

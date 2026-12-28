@@ -227,6 +227,33 @@ class AuthController extends Notifier<AppAuthState> {
     }
   }
 
+  Future<bool> deleteAccount() async {
+    final repo = ref.read(authRepositoryProvider);
+    final settingsRepo = ref.read(settingsRepositoryProvider);
+    state = state.copyWith(
+      isSubmitting: true,
+      clearError: true,
+      clearInfo: true,
+    );
+    try {
+      await repo.deleteAccount();
+      await settingsRepo.setSetting(guestModeSettingKey, 'false');
+      state = state.copyWith(
+        clearUser: true,
+        isGuest: false,
+        isResolved: true,
+        isSubmitting: false,
+      );
+      return true;
+    } on AuthFailure catch (e) {
+      state = state.copyWith(
+        isSubmitting: false,
+        errorMessage: e.message,
+      );
+      return false;
+    }
+  }
+
   void clearMessages() {
     state = state.copyWith(clearError: true, clearInfo: true);
   }

@@ -541,6 +541,10 @@ class _OpenStreetMapView extends StatelessWidget {
           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
           userAgentPackageName: 'com.rahman18th.activity_tracker',
         ),
+        SimpleAttributionLayer.singleLink(
+          text: '© OpenStreetMap contributors',
+          alignment: Alignment.bottomLeft,
+        ),
         if (routeCoords.length >= 2)
           PolylineLayer(
             polylines: [

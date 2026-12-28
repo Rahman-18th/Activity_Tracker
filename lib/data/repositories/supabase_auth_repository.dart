@@ -111,4 +111,30 @@ class SupabaseAuthRepository implements AuthRepository {
       throw AuthFailure(_mapAuthError(e));
     }
   }
+
+  @override
+  Future<void> deleteAccount() async {
+    if (_client.auth.currentSession == null) {
+      throw const AuthFailure('Sesi login tidak ditemukan.');
+    }
+    try {
+      final response = await _client.functions.invoke('delete-account');
+      if (response.status < 200 || response.status >= 300) {
+        throw const AuthFailure(
+          'Gagal menghapus akun di server. Silakan coba lagi.',
+        );
+      }
+      await _client.auth.signOut();
+    } on AuthFailure {
+      rethrow;
+    } on FunctionException catch (e) {
+      throw AuthFailure(
+        'Layanan hapus akun belum tersedia (${e.status}). Pastikan Edge Function delete-account sudah di-deploy.',
+      );
+    } catch (_) {
+      throw const AuthFailure(
+        'Gagal terhubung ke server. Periksa koneksi internet kamu.',
+      );
+    }
+  }
 }

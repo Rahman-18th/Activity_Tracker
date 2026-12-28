@@ -202,7 +202,6 @@ class LocalNotificationService implements NotificationService {
       sound: androidSound,
       ongoing: true,
       autoCancel: false,
-      fullScreenIntent: true,
       timeoutAfter: alarmTimeoutMs,
       additionalFlags: Int32List.fromList(const [flagInsistent]),
       actions: const [
